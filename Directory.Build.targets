@@ -1,0 +1,7 @@
+<Project>
+  <!-- 有 info.ini 的是模组：编完放进 dist\模组名，整个文件夹拷进游戏的 Mods 就能用。
+       Built mods land in dist\<name>; copy that folder into the game's Mods folder. -->
+  <Target Name="Dist" AfterTargets="Build" Condition="Exists('$(MSBuildProjectDirectory)\info.ini')">
+    <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)\info.ini" DestinationFolder="$(OutDist)$(AssemblyName)" />
+  </Target>
+</Project>

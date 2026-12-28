@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>LocalCoop</AssemblyName>
+    <Version>1.1.0</Version>
+    <RootNamespace>LocalCoop</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <LangVersion>9.0</LangVersion>
+    <DefineConstants>$(DefineConstants);LOCALCOOP</DefineConstants>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs;本地\*.cs;联机\*.cs;联机核心\*.cs;补丁\*.cs" />
+    <Compile Include="..\GridItems\接入\GridShim.cs" Link="GridShim.cs" />
+    <Compile Include="..\Motion\*.cs" LinkBase="Motion" />
+    <Compile Include="..\共用\击杀\*.cs" LinkBase="击杀" />
+    <Compile Include="..\共用\价格\*.cs" LinkBase="价格" />
+    <EmbeddedResource Include="..\共用\击杀\音效\*.wav" LogicalName="kill.%(Filename).wav" />
+    <Compile Include="..\共用\SearchBoard.cs" Link="SearchBoard.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 只引用，不复制：游戏文件不会进入成品 -->
+    <Reference Include="$(Managed)TeamSoda.*.dll" Private="false" />
+    <Reference Include="$(Managed)ItemStatsSystem.dll" Private="false" />
+    <Reference Include="$(Managed)Unity*.dll" Private="false" />
+    <Reference Include="$(Managed)UniTask.dll" Private="false" />
+    <Reference Include="$(Managed)ECM2.dll" Private="false" />
+    <Reference Include="$(Managed)com.rlabrecque.steamworks.net.dll" Private="false" />
+    <Reference Include="$(Managed)Cinemachine.dll" Private="false" />
+    <Reference Include="$(Managed)FMODUnity.dll" Private="false" />
+    <Reference Include="$(Managed)FOW.dll" Private="false" />
+    <Reference Include="$(Managed)EasySave3.dll" Private="false" />
+    <Reference Include="$(Managed)Plugins.dll" Private="false" />
+    <Reference Include="$(HarmonyPath)" Private="false" />
+    <Reference Include="$(Managed)SodaLocalization.dll" Private="false" />
+    <Reference Include="$(Managed)Sirenix*.dll" Private="false" />
+    <Reference Include="$(Managed)Eflatun*.dll" Private="false" />
+    <Reference Include="$(Managed)LeTai.*.dll" Private="false" />
+  </ItemGroup>
+</Project>

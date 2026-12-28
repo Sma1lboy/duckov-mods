@@ -1,0 +1,2 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><LangVersion>9.0</LangVersion><AssemblyName>SkinRules</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
+<ItemGroup><Compile Include="Program.cs"/><Compile Include="..\..\mod\SkinShop\Core\*.cs"/><Reference Include="$(Managed)Newtonsoft.Json.dll"/><None Include="..\..\mod\SkinShop\模型\款式.json" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)"/></ItemGroup></Project>

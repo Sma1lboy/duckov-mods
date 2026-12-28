@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>SkinShop</AssemblyName>
+    <Version>1.0.0</Version>
+    <RootNamespace>SkinShop</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 只引用，不复制：游戏文件不会进入成品 -->
+    <Reference Include="$(Managed)TeamSoda.*.dll" Private="false" />
+    <Reference Include="$(Managed)ItemStatsSystem.dll" Private="false" />
+    <Reference Include="$(Managed)Unity*.dll" Private="false" />
+    <Reference Include="$(Managed)Plugins.dll" Private="false" />
+    <Reference Include="$(Managed)FMODUnity.dll" Private="false" />
+    <Reference Include="$(Managed)Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(Managed)SodaLocalization.dll" Private="false" />
+    <Reference Include="$(Managed)EasySave3.dll" Private="false" />
+    <Reference Include="$(Managed)Sirenix*.dll" Private="false" />
+    <Reference Include="$(Managed)LeTai.*.dll" Private="false" />
+    <Reference Include="$(Managed)FMODUnity*.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Motion\*.cs" LinkBase="Motion" />
+    <EmbeddedResource Include="音效\*.wav" LogicalName="sound.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="改装台\bench.set" LogicalName="bench.set" />
+    <EmbeddedResource Include="模型\*.*" LogicalName="%(Filename)%(Extension)" />
+    <!-- 素模（PlainGun 用）：名字多一个 .gun，不会被当成皮肤枪模 -->
+    <EmbeddedResource Include="建模\成品\*.json;建模\成品\*.bytes" LogicalName="%(Filename)%(Extension).gun" />
+  </ItemGroup>
+  <!-- 只跑 -t:Compile 会留下一份没装模型的中间文件，下次编译以为没变就直接拿来用。每次都重新装资源，成品太小就当编译失败 -->
+  <Target Name="NoStale" BeforeTargets="CoreCompile"><Delete Files="@(IntermediateAssembly)" /></Target>
+  <UsingTask TaskName="BigEnough" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup><File Required="true" /></ParameterGroup>
+    <Task><Code Type="Fragment" Language="cs"><![CDATA[ long n = new System.IO.FileInfo(File).Length; if (n < 20000000) { Log.LogError("SkinShop.dll 只有 " + n + " 字节，模型没装进去"); Success = false; } ]]></Code></Task>
+  </UsingTask>
+  <Target Name="Whole"><BigEnough File="$(TargetPath)" /></Target>
+</Project>

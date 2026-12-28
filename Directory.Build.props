@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <!-- 游戏装在别处时：dotnet build -p:GamePath="..."，或者直接改这一行。
+         Set GamePath if the game is not in Steam's default folder. -->
+    <GamePath Condition="'$(GamePath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Escape from Duckov</GamePath>
+    <Managed>$(GamePath)\Duckov_Data\Managed\</Managed>
+    <!-- 工坊里的 HarmonyLib，LocalCoop 和 RaidContainers 要用。
+         From the HarmonyLib workshop item; needed by LocalCoop and RaidContainers. -->
+    <HarmonyPath Condition="'$(HarmonyPath)' == ''">$(GamePath)\..\..\workshop\content\3167020\3589088839\0Harmony.dll</HarmonyPath>
+    <!-- 成品里不带提交号和本机路径。No commit id or local paths in the output. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PathMap>$(MSBuildThisFileDirectory)=/</PathMap>
+    <OutDist>$(MSBuildThisFileDirectory)dist\</OutDist>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>Market</AssemblyName>
+    <Version>1.0.0</Version>
+    <RootNamespace>Market</RootNamespace>
+    <LangVersion>9.0</LangVersion>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Motion\*.cs" LinkBase="Motion" />
+    <!-- 拍鸭子的影棚和战术界面共用一份源码；换装的部分在 DuckDress.cs -->
+    <Compile Include="..\TacticalLootUI\DuckStage.cs" LinkBase="Shared" />
+    <!-- 只引用，不复制：游戏文件不会进入成品 -->
+    <Reference Include="$(Managed)TeamSoda.*.dll" Private="false" />
+    <Reference Include="$(Managed)ItemStatsSystem.dll" Private="false" />
+    <Reference Include="$(Managed)Unity*.dll" Private="false" />
+    <Reference Include="$(Managed)Plugins.dll" Private="false" />
+    <Reference Include="$(Managed)Eflatun.SceneReference.dll" Private="false" />
+    <Reference Include="$(Managed)FMODUnity.dll" Private="false" />
+    <Reference Include="$(Managed)UniTask.dll" Private="false" />
+    <Reference Include="$(Managed)Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(Managed)SodaLocalization.dll" Private="false" />
+    <Reference Include="$(Managed)Sirenix*.dll" Private="false" />
+    <Reference Include="$(Managed)LeTai.*.dll" Private="false" />
+  </ItemGroup>
+</Project>

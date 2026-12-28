@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>Gunsmith</AssemblyName>
+    <Version>1.0.1</Version>
+    <RootNamespace>Gunsmith</RootNamespace>
+    <NoWarn>0649</NoWarn>
+    <LangVersion>9.0</LangVersion>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Motion\*.cs" LinkBase="Motion" />
+    <Compile Include="..\TacticalLootUI\Ui.cs" Link="Ui.cs" />
+    <Compile Remove="tests\**" />
+    <EmbeddedResource Include="look\bench.jpg" LogicalName="bench.jpg" />
+    <Reference Include="$(Managed)UniTask*.dll" Private="false" />
+    <!-- 只引用，不复制：游戏文件不会进入成品 -->
+    <Reference Include="$(Managed)TeamSoda.*.dll" Private="false" />
+    <Reference Include="$(Managed)ItemStatsSystem.dll" Private="false" />
+    <Reference Include="$(Managed)Unity*.dll" Private="false" />
+    <Reference Include="$(Managed)Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(Managed)FMODUnity.dll" Private="false" />
+    <Reference Include="$(Managed)Plugins.dll" Private="false" />
+    <Reference Include="$(Managed)SodaLocalization.dll" Private="false" />
+    <Reference Include="$(Managed)Sirenix*.dll" Private="false" />
+    <Reference Include="$(Managed)LeTai.*.dll" Private="false" />
+  </ItemGroup>
+</Project>

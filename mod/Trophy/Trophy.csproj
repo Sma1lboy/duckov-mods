@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>Trophy</AssemblyName>
+    <Version>1.0.0</Version>
+    <RootNamespace>Trophy</RootNamespace>
+    <NoWarn>0649</NoWarn>
+    <LangVersion>9.0</LangVersion>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Motion\*.cs" LinkBase="Motion" />
+    <Compile Include="..\TacticalLootUI\Ui.cs" Link="Ui.cs" />
+    <Compile Include="..\共用\价格\*.cs" LinkBase="价格" />
+    <Compile Remove="tests\**" />
+    <Compile Include="..\Gunsmith\Reading.cs" Link="Gun\Reading.cs" /><Compile Include="..\Gunsmith\Plans.cs" Link="Gun\Plans.cs" /><Compile Include="..\Gunsmith\Ghost.cs" Link="Gun\Ghost.cs" /><Compile Include="..\Gunsmith\Desk.cs" Link="Gun\Desk.cs" />
+    <EmbeddedResource Include="音效\*.wav" LogicalName="sound.%(Filename)%(Extension)" />
+    <Reference Include="$(Managed)UniTask*.dll" Private="false" />
+    <!-- 只引用，不复制：游戏文件不会进入成品 -->
+    <Reference Include="$(Managed)TeamSoda.*.dll" Private="false" />
+    <Reference Include="$(Managed)ItemStatsSystem.dll" Private="false" />
+    <Reference Include="$(Managed)Unity*.dll" Private="false" />
+    <Reference Include="$(Managed)Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(Managed)FMODUnity.dll" Private="false" />
+    <Reference Include="$(Managed)Plugins.dll" Private="false" />
+    <Reference Include="$(Managed)SodaLocalization.dll" Private="false" />
+    <Reference Include="$(Managed)Sirenix*.dll" Private="false" />
+    <Reference Include="$(Managed)LeTai.*.dll" Private="false" />
+  </ItemGroup>
+</Project>
