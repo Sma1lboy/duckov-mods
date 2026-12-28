@@ -84,6 +84,20 @@ namespace NetCoop
             return World.FromHost(k, r);
         }
 
+        /// <summary>局里要一起走时，还差谁。都站着、都到了 door 周围 range 米内返回空串，否则是给房主看的话。掉线的人不等。别的模组可能用反射调用，不要改名、改参数。</summary>
+        public static string Blocker(Vector3 door, float range)
+        {
+            if (!Net.Active || !Net.IsHost || Trip == 0) return "";
+            foreach (var m in Net.Mates)
+            {
+                if (m.Away) continue; if (!m.Loaded || !m.HasAt || m.Place != Net.Me.Place) return Ui.L("等 " + m.Name + " 进图", "Waiting for " + m.Name + " to load in");
+                if (World.IsDown(m)) return Ui.L(m.Name + " 倒地了，先扶起来", m.Name + " is down. Revive them first"); float x = m.At.X - door.x, z = m.At.Z - door.z; if (x * x + z * z > range * range) return Ui.L("等 " + m.Name + " 到车边", "Waiting for " + m.Name + " to reach the vehicle");
+            }
+            return "";
+        }
+        /// <summary>房主这次进图最终站哪。别的模组可能改过出生点，所以取改完的，不取出生点标记的位置。</summary>
+        public static Vector3? Born;
+
         private static MultiSceneLocation ReadSpot(Reader r) => new MultiSceneLocation { SceneID = r.Str(200), LocationName = r.Str(300) };
         private static void WriteSpot(MultiSceneLocation s) => Net.W.Str(s.SceneID).Str(s.LocationName);
 
@@ -119,7 +133,7 @@ namespace NetCoop
             if (enteringBase && home) { enteringBase = false; return true; } if (World.LetMeGo(home)) { World.Leaving(true); Trip = 0; Net.Report(false); return true; }
             if (id.Length == 0) return true;
             if (!gated && LevelManager.Instance != null && LevelManager.Instance.IsBaseLevel && Net.Others.Any(m => !m.Away)) { result = Gated(to, click, evac, circle, use, spot, save, id); return false; }
-            gated = false; if (!home && Trip == 0) RaidId = Net.NewKey(); Trip = home ? 0 : ++lastTrip; trip = (id, evac, circle, use, spot, save, LevelManager.loadLevelBeaconIndex); sent.Clear(); hasSpot = false; World.Leaving(home); SendTrip(null); Net.Report(false); Net.Log("带大家去 " + id); return true;
+            gated = false; if (!home && Trip == 0) RaidId = Net.NewKey(); Trip = home ? 0 : ++lastTrip; trip = (id, evac, circle, use, spot, save, LevelManager.loadLevelBeaconIndex); sent.Clear(); hasSpot = false; Born = null; World.Leaving(home); SendTrip(null); Net.Report(false); Net.Log("带大家去 " + id); return true;
         }
         private static uint lastTrip;
         private static async UniTask Gated(SceneReference to, bool click, bool evac, bool circle, bool use, MultiSceneLocation spot, bool save, string id)
@@ -137,6 +151,13 @@ namespace NetCoop
             if (LevelManager.LevelInited && !granted) { Net.Begin(Msg.SubAsk); WriteSpot(spot); Net.ToHost(true); result = UniTask.FromResult(false); return false; }
             if (LevelManager.LevelInited) { World.Leaving(false, true); level = null; } result = WhenKnown(core, spot); return false;
         }
+        private static readonly System.Reflection.MethodInfo boxKey = AccessTools.Method(typeof(LootBoxLoader), "GetKey");
+        /// <summary>原版的箱子在子场景里，载入时房主的数据已经写好。有的图把箱子放在主场景，客机搭图时就自己掷过出不出现，和房主不一样，这里按房主的重摆。</summary>
+        private static void Reroll(MultiSceneCore core)
+        {
+            int n = 0; foreach (var l in UnityEngine.Object.FindObjectsOfType<LootBoxLoader>(true)) if (core.inLevelData.TryGetValue((int)boxKey.Invoke(l, null), out var v) && v is bool on && l.gameObject.activeSelf != on) { l.gameObject.SetActive(on); n++; }
+            if (n > 0) Net.Log("按房主的重摆了 " + n + " 只箱子");
+        }
         private static bool opening;
         private static async UniTask<bool> WhenKnown(MultiSceneCore core, MultiSceneLocation spot)
         {
@@ -144,7 +165,7 @@ namespace NetCoop
             if (level == null) { Net.Log("没等到关卡数据"); if (Net.Active) Net.Stop(Ui.L("没等到房主的地图数据", "Never received the host's map data")); }
             else
             {
-                foreach (var f in level.Flags) core.inLevelData[f.Key] = f.Value; World.Agree(level.Flags); OwnTime.Begin(level.Day, level.Seconds, level.Seed); if (level.Spot.Length > 0) spot = new MultiSceneLocation { SceneID = level.Sub, LocationName = level.Spot }; start = level.Start;
+                foreach (var f in level.Flags) core.inLevelData[f.Key] = f.Value; Reroll(core); World.Agree(level.Flags); OwnTime.Begin(level.Day, level.Seconds, level.Seed); if (level.Spot.Length > 0) spot = new MultiSceneLocation { SceneID = level.Sub, LocationName = level.Spot }; start = level.Start;
                 Net.Log("收到关卡数据，等了 " + (Time.realtimeSinceStartup - t0).ToString("0.0") + " 秒，" + level.Flags.Count + " 项");
             }
             opening = true; try { return await core.LoadAndTeleport(spot); } finally { opening = false; }
@@ -157,7 +178,7 @@ namespace NetCoop
         }
         private static void SendLevel(Mate only = null)
         {
-            var core = MultiSceneCore.Instance; if (core == null) return; var spot = hasSpot ? lastSpot : default; if (hasSpot && only == null) { var t = spot.GetLocationTransform(); start = t != null ? t.position : LevelManager.Instance.MainCharacter.transform.position; } var w = WeatherManager.Instance;
+            var core = MultiSceneCore.Instance; if (core == null) return; var spot = hasSpot ? lastSpot : default; if (hasSpot && only == null) { var t = spot.GetLocationTransform(); start = !LevelManager.LevelInited && Born is Vector3 at ? at : t != null ? t.position : LevelManager.Instance.MainCharacter.transform.position; } var w = WeatherManager.Instance;
             Net.Begin(Msg.LevelData).U32(Trip).Str(MultiSceneCore.ActiveSubSceneID ?? "").Str(spot.LocationName ?? "").Pos(start.x, start.y, start.z).I32((int)GameClock.Day).F32((float)GameClock.TimeOfDay.TotalSeconds).I32(w != null ? OwnTime.Seed(w) : 0);
             sent.Clear(); var skip = World.PrivateKeys(); foreach (var p in core.inLevelData) if (!skip.Contains(p.Key) && Plain(p.Value)) sent[p.Key] = p.Value; W.Var((uint)sent.Count); foreach (var p in sent) WriteFlag(p.Key, p.Value); if (only != null) Net.Send(only, true); else Net.ToAll(true); Net.Log("发出关卡数据，" + sent.Count + " 项，" + W.Len + " 字节");
         }
@@ -180,7 +201,11 @@ namespace NetCoop
         private static void Arrive()
         {
             var main = LevelManager.Instance.MainCharacter; if (Net.Me == null || main == null) return;
-            if (Net.IsClient && InTrip && start != Vector3.zero) main.SetPosition(Ground(start + Quaternion.Euler(0, 120 * (Net.Me.Index - 1), 0) * Vector3.forward * 1.3f, start));
+            if (Net.IsClient && InTrip && start != Vector3.zero)
+            {
+                // 自己那个方向被挡（比如停着车）就转着找，都不行才和房主站同一点
+                var at = start; for (int k = 0; k < 8 && at == start; k++) at = Ground(start + Quaternion.Euler(0, 120 * (Net.Me.Index - 1) + 45 * k, 0) * Vector3.forward * 1.3f, start); main.SetPosition(at);
+            }
             World.Arrived(); Net.Report(true);
         }
         /// <summary>旁边是墙就退回中心点。</summary>
@@ -225,6 +250,8 @@ namespace NetCoop
         public static double Swap(double t) { double was = Total; SetTotal(t); return was; } public static double Mine => Total - shift; public static int MySeed => seed; public static void RawSeed(WeatherManager w, int s) => SeedOf(w) = s;
     }
 
+    [HarmonyPatch(typeof(LevelManager), "GetPlayerStartLocation"), HarmonyPriority(Priority.Last)] internal static class BornAt
+    { private static void Postfix((string sceneID, SubSceneEntry.Location locationData) __result) { if (Net.Active && Net.IsHost && __result.locationData != null) Travel.Born = __result.locationData.position; } }
     [HarmonyPatch(typeof(GameClock), "Save")] internal static class SaveOwnClock
     { private static void Prefix(out double __state) => __state = OwnTime.On ? OwnTime.Swap(OwnTime.Mine) : -1; private static void Finalizer(double __state) { if (__state >= 0) OwnTime.Swap(__state); } }
     [HarmonyPatch(typeof(WeatherManager), "Save")] internal static class SaveOwnWeather

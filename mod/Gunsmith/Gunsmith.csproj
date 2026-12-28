@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>Gunsmith</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <RootNamespace>Gunsmith</RootNamespace>
     <NoWarn>0649</NoWarn>
     <LangVersion>9.0</LangVersion>
@@ -13,6 +13,9 @@
   <ItemGroup>
     <Compile Include="..\Motion\*.cs" LinkBase="Motion" />
     <Compile Include="..\TacticalLootUI\Ui.cs" Link="Ui.cs" />
+    <Compile Include="..\共用\枪械\*.cs;..\共用\MeshRead.cs" LinkBase="枪械" />
+    <EmbeddedResource Include="..\共用\枪械\枪\*.json" LogicalName="guns.%(Filename).json" />
+    <EmbeddedResource Include="..\共用\枪械\瞄具\*.json" LogicalName="sights.%(Filename).json" />
     <Compile Remove="tests\**" />
     <EmbeddedResource Include="look\bench.jpg" LogicalName="bench.jpg" />
     <Reference Include="$(Managed)UniTask*.dll" Private="false" />

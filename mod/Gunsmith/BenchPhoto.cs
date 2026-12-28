@@ -19,7 +19,7 @@ namespace Gunsmith
         private void Pose(bool on)
         {
             if (on == posing || ghost == null || busy || working || taking) return; if (on && sideOpen) Step1(); posing = on; if (shoot == null) Darkroom(); stage.Posing = on; pageFade.interactable = pageFade.blocksRaycasts = !on; shoot.gameObject.SetActive(true); Snd("UI/click"); stage.Home();
-            plate.text = Real.DisplayName; var on1 = Real.Slots.Where(s => s != null && s.Content != null).Select(s => s.Content.DisplayName).ToList(); fitted.text = on1.Count == 0 ? Ui.L("光枪", "Bare gun") : string.Join("　", on1); thumb.gameObject.SetActive(false);
+            plate.text = Ghost.Plain(Real); var on1 = Real.Slots.Where(s => s != null && s.Content != null).Select(s => s.Content.DisplayName).ToList(); fitted.text = on1.Count == 0 ? Ui.L("光枪", "Bare gun") : string.Join("　", on1); thumb.gameObject.SetActive(false);
         }
         private void Darkroom()
         {
@@ -53,7 +53,7 @@ namespace Gunsmith
             try
             {
                 if (full == null) throw new Exception("截不到画面"); var c = new Vector3[4]; root.GetWorldCorners(c); var cv = root.GetComponentInParent<Canvas>().rootCanvas; var cam = cv.renderMode == RenderMode.ScreenSpaceOverlay ? null : cv.worldCamera; Vector2 p = RectTransformUtility.WorldToScreenPoint(cam, c[0]), q = RectTransformUtility.WorldToScreenPoint(cam, c[2]); int x = Mathf.Clamp(Mathf.RoundToInt(p.x), 0, full.width - 1), y = Mathf.Clamp(Mathf.RoundToInt(p.y), 0, full.height - 1), w = Mathf.Clamp(Mathf.RoundToInt(q.x - p.x), 1, full.width - x), h = Mathf.Clamp(Mathf.RoundToInt(q.y - p.y), 1, full.height - y);
-                shot = new Texture2D(w, h, TextureFormat.RGB24, false); shot.SetPixels(full.GetPixels(x, y, w, h)); shot.Apply(); Destroy(full); Directory.CreateDirectory(Album); string name = string.Concat(Real.DisplayName.Split(Path.GetInvalidFileNameChars())); file = Path.Combine(Album, name + " " + DateTime.Now.ToString("yyyy-MM-dd HHmmss") + ".png"); File.WriteAllBytes(file, shot.EncodeToPNG());
+                shot = new Texture2D(w, h, TextureFormat.RGB24, false); shot.SetPixels(full.GetPixels(x, y, w, h)); shot.Apply(); Destroy(full); Directory.CreateDirectory(Album); string name = string.Concat(Ghost.Plain(Real).Split(Path.GetInvalidFileNameChars())); file = Path.Combine(Album, name + " " + DateTime.Now.ToString("yyyy-MM-dd HHmmss") + ".png"); File.WriteAllBytes(file, shot.EncodeToPNG());
             }
             catch (Exception e) { Debug.LogError("[Gunsmith] 照片没存下: " + e); file = null; }
             keys.gameObject.SetActive(true); taking = false; if (file == null) { Say(Ui.L("照片没存下", "Couldn't save the photo")); yield break; }

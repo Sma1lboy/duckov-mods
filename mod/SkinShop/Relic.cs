@@ -68,7 +68,7 @@ namespace SkinShop
                 await System.Threading.Tasks.Task.Yield();      // 先让旧枪模退场、把原枪还回来，再动手，不然两把叠在一起
                 await RelicShine.Raise(); await RelicPaint.Warm(Look); var c = await Cook(Type); if (dead || this == null) return; if (c == null) throw new Exception("模型读不出来");
                 bool Gone() => dead || this == null; if (!made.TryGetValue(Type, out var m)) { m = new Model { Sheet = c.Sheet, Slots = c.Slots, FarSlots = c.Slots.ToDictionary(k => k.Key, k => k.Value.Contains("body") ? new[] { "mag", "bolt", "charge", "body" } : k.Value), Near = new List<Part>(), Far = new List<Part>() }; await Lag.Spread("琥珀透视的网格", UploadAll(c, m), Gone); await System.Threading.Tasks.Task.Yield(); /* 收尾和下一步的开头别挤在一帧 */ if (Gone()) return; if (made.TryGetValue(Type, out var other)) m = other; else made[Type] = m; }
-                await Lag.Spread("搭琥珀透视", Build(m), Gone); if (Gone()) return; foreach (var q in rigs) if (q.Root != null) q.Root.name = q.Far ? "~far" : "~near"; foreach (var x in olds) if (x != null) { x.enabled = false; hidden.Add(x); } Pick(); Show(); Ready = true; if (WakeAt < 0) WakeAt = Time.unscaledTime;
+                await Lag.Spread("搭琥珀透视", Build(m), Gone); if (Gone()) return; foreach (var q in rigs) if (q.Root != null) q.Root.name = q.Far ? "~far" : "~near"; hidden.AddRange(olds); Bare.Hide(hidden); Pick(); Show(); Ready = true; if (WakeAt < 0) WakeAt = Time.unscaledTime;
             }
             catch (Exception e) { Debug.LogError("[SkinShop] 皮肤装不上，保留原样：" + e); if (this != null) Undo(); }
         }
@@ -78,7 +78,7 @@ namespace SkinShop
         private IEnumerable<int> Build(Model m)
         {
             travel = (float)m.Sheet["枪机行程"]; handle = (float)m.Sheet["拉机柄行程"]; follow = (bool)m.Sheet["拉机柄随枪机"]; var body = (string)m.Sheet["主体"]; olds = GetComponentsInChildren<MeshRenderer>(true).Where(r => m.Slots.ContainsKey(r.name)).ToArray(); var main = olds.FirstOrDefault(r => r.name == body); if (main == null) throw new Exception("找不到原枪身，结构变了");
-            yield return 0; using (Lag.Do("找着色器")) RelicPaint.Shaders(); yield return 0; using (Lag.Do("近层材质")) paint = new RelicPaint(main.sharedMaterial, Look); yield return 0; using (Lag.Do("远层材质")) afar = new RelicPaint(main.sharedMaterial, Look, true); yield return 0; Material flat; using (Lag.Do("远层贴图")) flat = afar.Flat(); yield return 0; var cogs = (JObject)m.Sheet["齿轮"]; string metal = paint.Amber0 ? "metal" : "steel"; Triangles = FarTriangles = 0; yield return 0; foreach (var z in m.Near.SelectMany(p => p.Zones ?? new byte[0]).Distinct()) { paint.Solid(z); yield return 0; } foreach (var z in m.Near.SelectMany(p => p.Clear.Keys).Distinct()) { paint.Clear(z); yield return 0; afar.Clear(z); yield return 0; }
+            yield return 0; using (Lag.Do("找着色器")) RelicPaint.Shaders(); yield return 0; using (Lag.Do("近层材质")) paint = new RelicPaint(main.sharedMaterial, Look); yield return 0; using (Lag.Do("远层材质")) afar = new RelicPaint(main.sharedMaterial, Look, true); yield return 0; Material flat; using (Lag.Do("远层贴图")) flat = afar.Flat(); yield return 0; var cogs = (JObject)m.Sheet["齿轮"]; string metal = paint.Amber0 ? "metal" : "steel"; Triangles = FarTriangles = 0; yield return 0; foreach (var z in m.Near.SelectMany(p => p.Zones ?? new byte[0]).Distinct()) { paint.Solid(z); yield return 0; } foreach (var z in m.Near.SelectMany(p => p.Clear.Keys.Select(k => RelicPaint.Pane(p.Name, k))).Distinct()) { paint.Clear(z); yield return 0; afar.Clear(z); yield return 0; }
             foreach (var r in olds)
             {
                 var box = new GameObject("~model").transform; box.SetParent(r.transform, false); box.localPosition = r.transform.InverseTransformPoint(transform.position); box.localRotation = Quaternion.Inverse(r.transform.rotation) * transform.rotation; var ls = r.transform.lossyScale; var rs = transform.lossyScale; box.localScale = new Vector3(rs.x / ls.x, rs.y / ls.y, rs.z / ls.z); added.Add(box.gameObject);
@@ -90,7 +90,7 @@ namespace SkinShop
                         if (!far && !Look.Fine && Extra.Contains(n)) continue; var p = (far ? m.Far : m.Near).FirstOrDefault(x => x.Name == n); if (p == null) continue; var t = new GameObject("~" + n) { layer = r.gameObject.layer }.transform; bool mag = InMag.Contains(n) && q.Mag != null; t.SetParent(mag ? q.Mag : root, false); t.localPosition = mag ? p.Pivot - q.MagAt : p.Pivot;
                         void Skin(GameObject g, Mesh mesh, Material[] ms, string probe, bool shade) { g.layer = r.gameObject.layer; g.AddComponent<MeshFilter>().sharedMesh = mesh; var mr = g.AddComponent<MeshRenderer>(); mr.sharedMaterials = ms; mr.renderingLayerMask = r.renderingLayerMask; mr.reflectionProbeUsage = ReflectionProbeUsage.Simple; mr.probeAnchor = RelicShine.Anchor(probe); if (!shade) mr.shadowCastingMode = ShadowCastingMode.Off; int k = Enumerable.Range(0, mesh.subMeshCount).Sum(s => (int)mesh.GetIndexCount(s)) / 3; if (r.gameObject.activeInHierarchy) { if (far) FarTriangles += k; else Triangles += k; } }
                         if (p.Solid != null) Skin(t.gameObject, p.Solid, far ? new[] { flat } : p.Zones.Select(paint.Solid).ToArray(), metal, true);
-                        foreach (var c in p.Clear) { if (!Look.Fine && RelicPaint.Rich(c.Key)) continue; foreach (var (mat, probe) in (far ? afar : paint).Clear(c.Key)) { var g = new GameObject("~layer"); g.transform.SetParent(t, false); Skin(g, c.Value, new[] { mat }, probe, false); } }
+                        foreach (var c in p.Clear) { if (!Look.Fine && RelicPaint.Rich(c.Key)) continue; foreach (var (mat, probe) in (far ? afar : paint).Clear(RelicPaint.Pane(n, c.Key))) { var g = new GameObject("~layer"); g.transform.SetParent(t, false); Skin(g, c.Value, new[] { mat }, probe, false); } }
                         switch (n) { case "bolt": q.Bolt = t; q.BoltAt = p.Pivot; break; case "charge": q.Charge = t; q.ChargeAt = p.Pivot; break; case "mag": q.Mag = t; q.MagAt = p.Pivot; break; case "trigger": q.Trigger = t; break; case "link": q.Link = t; break; } if (cogs != null && cogs[n] != null) q.Cogs.Add(new Cog { T = t, Ratio = (float)cogs[n] }); yield return 0;
                     }
                 }
@@ -105,7 +105,7 @@ namespace SkinShop
         private float Wake() { float t = Time.unscaledTime - WakeAt - 0.15f; return t <= 0 ? 0 : t < 0.7f ? Mathf.Floor(Mathf.Pow(t / 0.7f, 1.6f) * 6) : t < 1.7f ? 6 + 22 * Mathf.SmoothStep(0, 1, (t - 0.7f) / 1f) : 28 + Mathf.Floor((t - 1.7f) / 1.4f); }
         private void LateUpdate()
         {
-            if (!Ready) return; Sheen(paint); Sheen(afar); RelicShine.Dim(Studio); float dt = Studio ? Time.unscaledDeltaTime : Time.deltaTime; Heat = Mathf.MoveTowards(Heat, 0, dt * 0.38f); slide = Mathf.MoveTowards(slide, 0, dt / 0.085f); pull = Mathf.MoveTowards(pull, 0, dt / 0.16f); float back = slide * slide * (3 - 2 * slide), drop = 0, rack = 0; bool gone = false;
+            if (!Ready) return; Bare.Hide(hidden); Sheen(paint); Sheen(afar); RelicShine.Dim(Studio); float dt = Studio ? Time.unscaledDeltaTime : Time.deltaTime; Heat = Mathf.MoveTowards(Heat, 0, dt * 0.38f); slide = Mathf.MoveTowards(slide, 0, dt / 0.085f); pull = Mathf.MoveTowards(pull, 0, dt / 0.16f); float back = slide * slide * (3 - 2 * slide), drop = 0, rack = 0; bool gone = false;
             if (gun != null) { var p = gun.GetReloadProgress(); if (p.inProgress && p.total > 0) { float t = p.current / p.total; drop = t < 0.3f ? Mathf.SmoothStep(0, 1, t / 0.3f) : t < 0.6f ? 1 : Mathf.SmoothStep(1, 0, (t - 0.6f) / 0.18f); gone = t > 0.3f && t < 0.6f; if (t > 0.82f) { rack = Mathf.Sin(Mathf.Clamp01((t - 0.82f) / 0.16f) * Mathf.PI); back = Mathf.Max(back, rack); } } }
             Pick(); Show(); float real = Mine ? Mathf.Max(back, GunAct.Now.BoltNow) : back; if (real > 0.6f) { if (!up && Time.time - shotAt > 0.2f) shots++; up = true; } else if (real < 0.25f) up = false;
             // 棘轮：枪机走一次，大齿轮正好走四个齿，不回头。优品的齿轮不走
@@ -118,7 +118,7 @@ namespace SkinShop
         }
         /// <summary>反光带跟着视角滑：镜头绕枪转一点，带子就走一截。</summary>
         private void Sheen(RelicPaint p) { if (p == null || p.sheen == null) return; var c = Fx.Eye(); if (c == null) return; var v = transform.InverseTransformPoint(c.transform.position).normalized; p.sheen.SetTextureOffset("_BaseMap", new Vector2(v.z * 0.55f + v.y * 0.3f, 0)); }
-        private void Undo() { foreach (var r in hidden) if (r != null) r.enabled = true; hidden.Clear(); foreach (var g in added) if (g != null) DestroyImmediate(g); added.Clear(); rigs.Clear(); paint?.Drop(); afar?.Drop(); paint = afar = null; }
+        private void Undo() { Bare.Show(hidden); hidden.Clear(); foreach (var g in added) if (g != null) DestroyImmediate(g); added.Clear(); rigs.Clear(); paint?.Drop(); afar?.Drop(); paint = afar = null; }
         private void OnDestroy() { dead = true; if (gun != null) gun.OnShootEvent -= Shot; Undo(); }
     }
 

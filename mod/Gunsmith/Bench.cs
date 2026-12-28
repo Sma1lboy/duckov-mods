@@ -62,11 +62,14 @@ namespace Gunsmith
         /// <summary>退一步：清单回方案，其余收起面板。</summary>
         private void Step1() { if (working) return; if (page1 == Page.Bill) Turn(Page.Plans); else if (page1 != Page.Slot) Shut(); else Choose(null); } private int backed = -1; // 有的模组会把手柄 B 接到返回键，同一帧只退一步
 
-        private async UniTaskVoid Load()
+        /// <summary>这把枪打不开，外面据此退回原版页。</summary>
+        public bool Failed { get; private set; }
+        private async UniTaskVoid Load() { try { await Fill(); } catch (Exception e) { if (dead) return; Debug.LogError($"[Gunsmith] {(Real != null ? Real.TypeID : 0)} 打不开，改用原版页: {e}"); Failed = true; } }
+        private async UniTask Fill()
         {
             var a = await Ghost.Of(Real); if (dead) { a?.Dispose(); return; } var b = await Ghost.Of(Real); var c0 = await Ghost.Of(Real); if (dead) { a?.Dispose(); b?.Dispose(); c0?.Dispose(); return; }
             if (a == null || b == null || c0 == null) { Debug.LogError("[Gunsmith] 造不出替身"); Say(Ui.L("这把枪暂时改不了", "Can't open this gun")); return; }
-            ghost = a; calc = b; naked = c0; foreach (var s in naked.Gun.Slots) if (s != null && s.Content != null) Junk(s.Unplug()); stage = new GameObject("Gunsmith_Stage").AddComponent<Stage>(); stage.Wall = Backdrop(); stage.Dark = Studio; var r = root.rect; float k = Mathf.Min(1f, 1440f / Mathf.Max(1, Screen.height)); stage.Setup(Mathf.RoundToInt(r.width * root.lossyScale.x * k), Mathf.RoundToInt(r.height * root.lossyScale.y * k)); stage.Show(ghost.Gun); picture.texture = stage.Picture; picture.enabled = true;
+            ghost = a; calc = b; naked = c0; if (naked.Gun.Slots != null) foreach (var s in naked.Gun.Slots) if (s != null && s.Content != null) Junk(s.Unplug()); stage = new GameObject("Gunsmith_Stage").AddComponent<Stage>(); stage.Wall = Backdrop(); stage.Dark = Studio; var r = root.rect; float k = Mathf.Min(1f, 1440f / Mathf.Max(1, Screen.height)); stage.Setup(Mathf.RoundToInt(r.width * root.lossyScale.x * k), Mathf.RoundToInt(r.height * root.lossyScale.y * k)); stage.Show(ghost.Gun); picture.texture = stage.Picture; picture.enabled = true;
             others = Ghost.Others(Real); baseline = Ghost.Reader(ghost.Gun); bare = Ghost.Reader(naked.Gun); trying = null; Layout(); foreach (var l in lines) { l.Shown = l.ShownTo = Now(l.Trait); } Numbers(); if (Errand.Back(Real) is Plan p) Check(p);
         }
 
@@ -75,7 +78,7 @@ namespace Gunsmith
         {
             var bg = Ui.Node("back", root).gameObject.AddComponent<RawImage>(); bg.rectTransform.Fill(); bg.texture = Backdrop(); bg.raycastTarget = true; bg.gameObject.AddComponent<Cover>(); var pic = Ui.Node("gun", root).gameObject.AddComponent<RawImage>(); pic.rectTransform.Fill(); pic.raycastTarget = false; pic.enabled = false; picture = pic;
             page = Ui.Node("page", root); page.anchorMin = page.anchorMax = page.pivot = Vector2.one * 0.5f; Fit1();
-            title = Ui.Label("title", page, Real.DisplayName, 38, Ui.Text); title.fontStyle = FontStyles.Bold; title.rectTransform.At(52, 38, 700, 50); under = Ui.Label("under", page, "", 20, Ui.Dim); under.rectTransform.At(54, 88, 700, 30);
+            title = Ui.Label("title", page, Ghost.Plain(Real), 38, Ui.Text); title.fontStyle = FontStyles.Bold; title.rectTransform.At(52, 38, 700, 50); under = Ui.Label("under", page, "", 20, Ui.Dim); under.rectTransform.At(54, 88, 700, 30);
             // 属性
             var l = Card("stats", page); statCard = l; left = Body.Of(l).From(-60, 0); int n = 0; foreach (var t in Reading.Main)
             {
@@ -111,7 +114,7 @@ namespace Gunsmith
 
         // ---- 属性条：长就是好。上限取全部枪里最好的那把 ----
         private static readonly Dictionary<string, (float lo, float hi)> span = new Dictionary<string, (float, float)>();
-        private static IEnumerable<Item> Every() { foreach (var e in ItemAssetsCollection.Instance.entries) if (e != null && e.prefab != null) yield return e.prefab; if (typeof(ItemAssetsCollection).GetField("dynamicDic", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null) is System.Collections.IDictionary d) foreach (var v in d.Values) if (v != null && v.GetType().GetField("prefab")?.GetValue(v) is Item i && i != null) yield return i; }
+        internal static IEnumerable<Item> Every() { foreach (var e in ItemAssetsCollection.Instance.entries) if (e != null && e.prefab != null) yield return e.prefab; if (typeof(ItemAssetsCollection).GetField("dynamicDic", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null) is System.Collections.IDictionary d) foreach (var v in d.Values) if (v != null && v.GetType().GetField("prefab")?.GetValue(v) is Item i && i != null) yield return i; }
         private static float Highest(Trait t)
         {
             if (span.Count == 0) { var all = new List<Func<string, float>>(); foreach (var g in Every()) if (g.Stats != null && g.GetComponent<ItemSetting_Gun>() != null) { var kept = new Dictionary<string, float>(); foreach (var s in g.Stats) kept[s.Key] = s.BaseValue; kept["Weight"] = g.UnitSelfWeight; all.Add(k => kept.TryGetValue(k, out var v) ? v : 0); } foreach (var m in Reading.Main) { var v = all.Select(r => m.Read(r)).Where(x => x > 0 && !float.IsInfinity(x)).OrderBy(x => x).ToList(); span[m.Key] = v.Count == 0 ? (0, 1) : (v[0], v[Mathf.Clamp((int)(v.Count * 0.92f), 0, v.Count - 1)]); } }
@@ -138,9 +141,9 @@ namespace Gunsmith
             var was = chosen?.Path; var old = places.ToDictionary(p => p.Path); places.Clear(); int filled = 0;
             foreach (var (path, slot) in Ghost.Slots(Real))
             {
-                string key = path + "|" + (slot.Master != null ? slot.Master.TypeID : 0); if (!fits.TryGetValue(key, out var f)) { f = new List<int>(); foreach (var i in Every()) if (Finished(i) && i.Tags != null && i.Tags.Check(slot.requireTags, slot.excludeTags)) f.Add(i.TypeID); fits[key] = f; }
+                string key = path + "|" + (slot.Master != null ? slot.Master.TypeID : 0); if (!fits.TryGetValue(key, out var f)) { f = new List<int>(); foreach (var i in Every()) if (Finished(i) && Ghost.Takes(slot, i) && (slot.ForbidItemsWithSameID || slot.CanPlug(i)) /* 别的模组会在标签以外再加限制；不许重复的槽，结果随已装的变，不能记下来 */) f.Add(i.TypeID); fits[key] = f; }
                 if (f.Count == 0 && slot.Content == null) continue; if (!old.TryGetValue(path, out var p)) p = Make(path); else old.Remove(path); p.Real = slot; p.Fits = f.Count; p.Types = f; places.Add(p); if (slot.Content != null) filled++; p.Known = stage.Where(Ghost.Find(ghost.Gun, path), out p.At);
-                var c = slot.Content; p.Name.text = slot.DisplayName; p.Part.text = c != null ? c.DisplayName : Ui.L($"可装 {f.Count} 种", $"{f.Count} fit"); p.Part.color = c != null ? Ui.Text : Ui.Dim; p.Icon.sprite = c != null ? IconOf(c, f) : slot.SlotIcon; p.Icon.enabled = p.Icon.sprite != null; p.Icon.color = c != null ? Color.white : new Color(1, 1, 1, 0.38f);
+                var c = slot.Content; p.Name.text = Ghost.NameOf(slot); p.Part.text = c != null ? c.DisplayName : Ui.L($"可装 {f.Count} 种", $"{f.Count} fit"); p.Part.color = c != null ? Ui.Text : Ui.Dim; p.Icon.sprite = c != null ? IconOf(c, f) : slot.SlotIcon; p.Icon.enabled = p.Icon.sprite != null; p.Icon.color = c != null ? Color.white : new Color(1, 1, 1, 0.38f);
             }
             foreach (var g in old.Values) Destroy(g.Root.gameObject); chosen = places.FirstOrDefault(p => p.Path == was); if (was != null && chosen == null) { side.Hide(); sideOpen = false; } under.text = Ui.L($"已装 {filled} / {places.Count}", $"{filled} / {places.Count} fitted"); Spread();
         }
@@ -153,13 +156,13 @@ namespace Gunsmith
         /// <summary>每张卡片贴着枪上的位置：在枪上半边的放上面一排，下半边的放下面一排，同一排互相让开。</summary>
         private void Spread()
         {
-            if (stage == null || !stage.Ready || places.Count == 0 || posing) return; var size = page.rect.size; float lo = LeftEnd, hi = size.x - (sideOpen || form.Tall ? RightEdge : 60), cw = 218; stage.Gap = new Vector2(lo / size.x, hi / size.x); stage.Rise = form.Tall ? new Vector2(Floor / size.y, 0.93f) : new Vector2(0, 1);
+            if (stage == null || places.Count == 0 || posing) return; var size = page.rect.size; float lo = LeftEnd, hi = size.x - (sideOpen || form.Tall ? RightEdge : 60), cw = 218; stage.Gap = new Vector2(lo / size.x, hi / size.x); stage.Rise = form.Tall ? new Vector2(Floor / size.y, 0.93f) : new Vector2(0, 1);
             if (chosen != null)
             {
                 float wide = form.Chip; int per = Mathf.Max(1, (int)((hi - lo) / wide)), rows = (places.Count + per - 1) / per; for (int i = 0; i < places.Count; i++) { int row = i / per, inRow = Mathf.Min(per, places.Count - row * per); places[i].X.To = (lo + hi) / 2 + (i % per - (inRow - 1) / 2f) * wide; places[i].Y.To = Floor + (form.Tall ? 34 : form.Small ? 40 : 92) + (rows - 1 - row) * 52; places[i].Small.To = 1; }
                 return;
             }
-            foreach (var p in places) p.Small.To = 0; var spots = places.Select(p => (p, v: p.Known ? stage.Project(p.At) : new Vector2(0.6f, 0.12f))).ToList();
+            bool crowd = places.Count > 2 * Mathf.Max(1, (int)((hi - lo) / cw)); if (crowd) cw = form.Chip; /* 槽太多，上下两排大卡片放不下，改用只写名字的小标签 */ foreach (var p in places) p.Small.To = crowd ? 1 : 0; var spots = places.Select(p => (p, v: p.Known ? stage.Project(p.At) : new Vector2(0.6f, 0.12f))).ToList();
             // 按高低分成上下两半，零件在上面的卡片放上面；没有位置的放下面
             var order = spots.OrderByDescending(s => s.p.Known ? s.v.y : -1).ToList(); int half = (order.Count + 1) / 2; Row(order.Take(half).ToList(), size, lo, hi, cw, true); Row(order.Skip(half).ToList(), size, lo, hi, cw, false);
             foreach (var p in places) if (!p.Placed) { p.Placed = true; p.X.Set(p.X.To); p.Y.Set(p.Y.To); Body.Of(p.Root); }
@@ -171,7 +174,7 @@ namespace Gunsmith
             {
                 var part = o.Skip(from).Take(per).ToList(); var x = part.Select(s => Mathf.Clamp(s.v.x * size.x, lo + cw / 2, hi - cw / 2)).ToArray(); for (int k = 0; k < 24; k++) for (int i = 1; i < x.Length; i++) { float gap = cw - (x[i] - x[i - 1]); if (gap > 0) { x[i] += gap / 2; x[i - 1] -= gap / 2; } }
                 float shift = Mathf.Max(0, lo + cw / 2 - x[0]); for (int i = 0; i < x.Length; i++) x[i] += shift; float over = Mathf.Max(0, x[x.Length - 1] - (hi - cw / 2));
-                for (int i = 0; i < x.Length; i++) { var p = part[i].p; float y = p.Known ? stage.Project(p.At + Vector3.up * reach).y * size.y + (top ? 62 : -62) : 150; if (stage.Astray > 25) { var g = stage.Silhouette((x[i] - over - 103) / size.x, (x[i] - over + 103) / size.x); if (g.y > g.x) y = top ? Mathf.Max(y, g.y * size.y + 46) : Mathf.Min(y, g.x * size.y - 46); } p.X.To = x[i] - over; float low = Floor + (form.Tall ? 44 : form.Small ? 60 : 118), high = size.y - (form.Tall ? 140 : form.Small ? 130 : 186), half = (low + high) / 2; p.Y.To = (top ? Mathf.Clamp(y, half + 36, high) : Mathf.Clamp(y, low, half - 36)) + tier * (top ? -78 : 78); }
+                for (int i = 0; i < x.Length; i++) { var p = part[i].p; float y = p.Known ? stage.Project(p.At + Vector3.up * reach).y * size.y + (top ? 62 : -62) : 150; if (stage.Astray > 25 || places.Count > 8) /* 转开了，或者槽多得有卡片落到枪身中间：都按轮廓让开 */ { var g = stage.Silhouette((x[i] - over - 103) / size.x, (x[i] - over + 103) / size.x); if (g.y > g.x) y = top ? Mathf.Max(y, g.y * size.y + 46) : Mathf.Min(y, g.x * size.y - 46); } p.X.To = x[i] - over; float low = Floor + (form.Tall ? 44 : form.Small ? 60 : 118), high = size.y - (form.Tall ? 140 : form.Small ? 130 : 186), half = (low + high) / 2; p.Y.To = (top ? Mathf.Clamp(y, half + 36, high) : Mathf.Clamp(y, low, half - 36)) + tier * (top ? -78 : 78); }
             }
         }
 
@@ -190,7 +193,7 @@ namespace Gunsmith
         // ---- 候选 ----
         private void Offers()
         {
-            Wipe(); if (chosen == null) return; var slot = chosen.Real; var now = slot.Content; slotName.text = slot.DisplayName; slotPart.text = now != null ? now.DisplayName : Ui.L("空着", "Empty"); off.gameObject.SetActive(now != null);
+            Wipe(); if (chosen == null) return; var slot = chosen.Real; var now = slot.Content; slotName.text = Ghost.NameOf(slot); slotPart.text = now != null ? now.DisplayName : Ui.L("空着", "Empty"); off.gameObject.SetActive(now != null);
             foreach (var bag in bags) if (bag != null) foreach (var i in bag) { if (i == null || i.IsBeingDestroyed || !slot.CanPlug(i)) continue; bool plain = i.Slots == null || i.Slots.All(s => s.Content == null); var same = plain ? offers.FirstOrDefault(o => o.Type == i.TypeID && o.Mine != null && (o.Mine.Slots == null || o.Mine.Slots.All(s => s.Content == null))) : null; if (same != null) { same.Count++; continue; } offers.Add(new Offer { Mine = i, Type = i.TypeID, From = bag == PlayerStorage.Inventory ? Ui.L("仓库", "Storage") : Ui.L("背包", "Bag") }); }
             int locked = 0, gone = 0; int mine = offers.Count; var have = new HashSet<int>(offers.Select(o => o.Type)); var sold = new Dictionary<int, Offer>(); foreach (var shop in FindObjectsOfType<StockShop>()) foreach (var e in shop.entries) { if (e == null || !e.Show || have.Contains(e.ItemTypeID) || now != null && now.TypeID == e.ItemTypeID || !chosen.Types.Contains(e.ItemTypeID)) continue; if (!EconomyManager.IsUnlocked(e.ItemTypeID)) { locked++; continue; } if (e.CurrentStock <= 0) { gone++; continue; } var pf = Prefab(e.ItemTypeID); if (pf == null) continue; long price = shop.ConvertPrice(pf); if (!sold.TryGetValue(e.ItemTypeID, out var o) || price < o.Price) sold[e.ItemTypeID] = new Offer { Type = e.ItemTypeID, Price = price, From = shop.DisplayName }; }
             offers.AddRange(sold.Values.OrderBy(o => o.Price)); float y = 0; if (mine > 0) Head(Ui.L("仓库里有的", "You have"), ref y); for (int i = 0; i < offers.Count; i++) { if (i == mine) Head(Ui.L("没有，能买到", "For sale"), ref y); Row(offers[i], ref y); } list.sizeDelta = new Vector2(0, y); empty.text = offers.Count == 0 ? Why(now != null, locked, gone) : ""; padAt = byPad && offers.Count > 0 ? 0 : -1; if (padAt == 0) Point(offers[0]); Weigh(++token).Forget();

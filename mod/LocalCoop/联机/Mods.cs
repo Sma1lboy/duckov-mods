@@ -28,13 +28,16 @@ namespace NetCoop
             // 同一个模组可能有两份（工坊一份，Mods 目录一份），名字一样，游戏只加载其中一份：只报真正加载的那份
             foreach (var m in ModManager.modInfos) if (!skip.Contains(m.name) && ModManager.IsModActive(m, out var on) && on.info.path == m.path) {
                 h.Mods.Add(new ModEntry { Name = m.name, Title = m.displayName + (string.IsNullOrEmpty(m.version) || m.version == "?" || (m.displayName ?? "").Contains(m.version) ? "" : " " + m.version), Hash = Mix(HashOf(m.path), m.version) });
-                if (tables.TryGetValue(m.name, out var files)) foreach (var t in files) h.Mods.Add(new ModEntry { Name = m.name + "/" + t, Title = m.displayName + Ui.L(" 的 ", ": ") + t, Hash = Table(m.name, m.path, t) });
+                foreach (var t in tables) if (HasMap(Path.Combine(m.path, t))) h.Mods.Add(new ModEntry { Name = m.name + "/" + t, Title = m.displayName + Ui.L(" 的 ", ": ") + t, Hash = Table(m.name, m.path, t) });
             }
             return h;
         }
 
-        /// <summary>会改变玩法的数据文件，也要一样：地图不同会站在墙里。按「模组名 → 文件名」登记，目前没有要比对的。</summary>
-        private static readonly Dictionary<string, string[]> tables = new Dictionary<string, string[]>();
+        /// <summary>模组自带的地图布局，也要一样：地图不同会站在墙里。不点名是哪个模组，这个 dll 是对外的。</summary>
+        private static readonly string[] tables = { "layout.json", "layout_broken.json" };
+        /// <summary>别的模组也可能有同名文件（比如界面布局），里面写着箱子和撤离点的才是地图。读不了的也算，宁可拦下。</summary>
+        private static bool HasMap(string f) { try { return File.Exists(f) && IsMap(File.ReadAllText(f)); } catch (IOException) { return true; } }
+        internal static bool IsMap(string text) => text.Contains("\"lootTables\"") && text.Contains("\"exits\"");
         /// <summary>模组自带的一份，加上玩家放在存档目录里覆盖它的一份。换行和空白不算差别。</summary>
         private static ulong Table(string mod, string dir, string file)
         {

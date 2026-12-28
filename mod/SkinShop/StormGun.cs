@@ -81,7 +81,7 @@ namespace SkinShop
                 swap.Add(r);
             }
             // 全搭好了，这一帧里一起换
-            distant = Raid; foreach (var q in done) { q.Root.name = q.Far ? "~far" : "~near"; q.Root.SetActive(q.Far == (distant && far != null)); } rigs.AddRange(done); foreach (var r in swap) if (r != null) { r.enabled = false; hidden.Add(r); } foreach (var b in boxes) if (b != null) b.SetActive(true); gemMat = ms[1]; lampMat = ms[2];
+            distant = Raid; foreach (var q in done) { q.Root.name = q.Far ? "~far" : "~near"; q.Root.SetActive(q.Far == (distant && far != null)); } rigs.AddRange(done); hidden.AddRange(swap); Bare.Hide(hidden); foreach (var b in boxes) if (b != null) b.SetActive(true); gemMat = ms[1]; lampMat = ms[2];
         }
         /// <summary>远层把光滑度压低两成。平的钻面正好把太阳反进镜头时，那一下会亮得糊掉半个画面；俯视下看不出反射变糊。</summary>
         private Material Calm(Material[] ms, Material[] soft, int g) { if (soft[g] != null) return soft[g]; var m = ms[g]; if (g == 2 || !m.HasProperty("_Smoothness") || !m.HasProperty("_MetallicSmoothness")) return soft[g] = m; m = new Material(m) { hideFlags = HideFlags.HideAndDontSave }; m.SetFloat("_Smoothness", m.GetFloat("_Smoothness") * 0.8f); trash.Add(m); return soft[g] = m; }
@@ -126,7 +126,7 @@ namespace SkinShop
                     if (n == "bolt") { boltT = t; boltAt = p.Pivot; } if (n == "mag") { magT = t; magAt = p.Pivot; } if (n == "trigger") trigT = t; if (n == "gemmag" && magT != null) { t.SetParent(magT, false); t.localPosition = Vector3.zero; }
                     if (n == (Look.Fine ? "gem" : "body")) { Shell(t, p, r.gameObject.layer); if (Look.Fine) Sparkle(t, p, r.gameObject.layer); }
                 }
-                r.enabled = false; hidden.Add(r);
+                hidden.Add(r); Bare.Hide(hidden);
             }
             if (Look.Fine) { Feathers(src, tex); if (gun != null || Studio) Hologram(); }
         }
@@ -213,7 +213,7 @@ namespace SkinShop
         private void LateUpdate()
         {
             if (Time.unscaledTime > scanAt) { scanAt = Time.unscaledTime + 0.3f; if (!busy && count >= 0 && Parts().Count() != count) { foreach (var k in old.Keys.Where(k => k == null).ToArray()) old.Remove(k); Scan(); } }
-            if (!Ready) return; float dt = Time.deltaTime; idle += dt; if (idle > 0.35f && !Studio) Heat = Mathf.MoveTowards(Heat, 0, dt * 0.38f); Glow(dt); Move(dt); Shine.Dim(Studio); var cam = Fx.Eye();
+            if (!Ready) return; Bare.Hide(hidden); float dt = Time.deltaTime; idle += dt; if (idle > 0.35f && !Studio) Heat = Mathf.MoveTowards(Heat, 0, dt * 0.38f); Glow(dt); Move(dt); Shine.Dim(Studio); var cam = Fx.Eye();
             float open = Mathf.SmoothStep(0, 1, (Heat - 0.15f) / 0.6f); foreach (var (t, at, dir, k) in feathers) if (t != null) { float bob = Mathf.Sin(Time.time * 3 + k * 5) * 0.004f; t.localPosition = at + dir * (open * 0.045f * (0.6f + k * 0.4f) + bob * open); t.localScale = Vector3.one * open; }
             float a = Mathf.Clamp01(Heat * 1.1f - 0.12f) * Config.Now.GunArcs; beat += dt; if (beat > Mathf.Lerp(0.13f, 0.045f, Heat))
             {
@@ -237,7 +237,7 @@ namespace SkinShop
 
         private void Undo()
         {
-            foreach (var kv in old) if (kv.Key != null) { kv.Key.sharedMaterials = kv.Value; kv.Key.probeAnchor = null; kv.Key.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes; kv.Key.lightProbeUsage = LightProbeUsage.BlendProbes; } old.Clear(); foreach (var r in hidden) if (r != null) r.enabled = true; hidden.Clear(); foreach (var s in added) if (s != null) DestroyImmediate(s); added.Clear(); rigs.Clear(); gemMat = glowMat = null; Ready = false;
+            foreach (var kv in old) if (kv.Key != null) { kv.Key.sharedMaterials = kv.Value; kv.Key.probeAnchor = null; kv.Key.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes; kv.Key.lightProbeUsage = LightProbeUsage.BlendProbes; } old.Clear(); Bare.Show(hidden); hidden.Clear(); foreach (var s in added) if (s != null) DestroyImmediate(s); added.Clear(); rigs.Clear(); gemMat = glowMat = null; Ready = false;
             if (setting != null) { setting.bulletPfb = bullet; setting.muzzleFxPfb = muzzle; setting = null; } if (gun != null) gun.OnShootEvent -= Shot;
         }
         private void OnDestroy() { dead = true; Undo(); foreach (var t in trash) if (t != null) Destroy(t); }

@@ -7,7 +7,8 @@ namespace SkinShop
     /// <summary>两把枪的材质。金属按分区各一张小的循环贴图；琥珀是几层叠起来的，光每穿过一层就更深一点。</summary>
     internal class RelicPaint
     {
-        private const byte Glass = 9, Smoke = 10, Brass = 11, Edge = 13, PolyEdge = 14, Amber = 16, Foil = 17, Bubble = 18, Mark = 19, Holo = 20, Jewel = 21, Cloud = 22;
+        private const byte Glass = 9, Smoke = 10, Brass = 11, Edge = 13, PolyEdge = 14, Amber = 16, Foil = 17, Bubble = 18, Mark = 19, Holo = 20, Jewel = 21, Cloud = 22, Lens = 23; /// <summary>枪身上的烟色面是瞄具镜片（只有 653 有），要能看穿，不能像弹匣那样压暗。</summary>
+        public static byte Pane(string part, byte z) => part == "body" && z == Smoke ? Lens : z;
         public const byte HoloZ = Holo; public static bool Rich(byte z) => z == Bubble || z == Cloud;      // 优品里没有的
         public static bool IsClear(byte z) => z == Glass || z == Smoke || z == Amber || z == Bubble || z == Holo || z == Cloud;
         public static Vector2 Uv(byte z, Vector3 p, Vector3 n) { if (z == Amber || z == Cloud || z == Glass) return new Vector2((p.z + 0.36f) / 1.16f + p.x * 0.35f, (p.y + 0.13f) / 0.33f + p.x * 0.6f); const float k = 9; float x = Mathf.Abs(n.x), y = Mathf.Abs(n.y), w = Mathf.Abs(n.z); return x >= y && x >= w ? new Vector2(p.z, p.y) * k : y >= w ? new Vector2(p.z, p.x + 0.37f) * k : new Vector2(p.x + 0.21f, p.y) * k; }
@@ -89,6 +90,7 @@ namespace SkinShop
                 case Cloud: o = new[] { (Sheet(flat, Wisps(), A(d.Film, fine ? 0.55f : 0.8f), 5, 10, 3002, 2), "glass"), (Sheet(flat, Flow(), Color.Lerp(d.Light, Color.white, 0.75f), 2, 0, 3001, 1), "glass") }; break;
                 case Glass: o = new[] { (sheen = Sheet(flat, Bands(), new Color(0.68f, 0.71f, 0.73f) * (far ? 0.62f : 0.46f), 1, 1, 3008, 2), "glass"), (Sheet(flat, null, new Color(0.041f, 0.043f, 0.045f) * (far ? 2.4f : 1.5f), 1, 1, 3003, 1), "glass"), (Sheet(flat, null, Color.Lerp(d.Light, Color.white, 0.25f) * new Color(0.9f, 0.93f, 0.94f), 2, 0, 3001, 2), "glass"), (Matte(Sheet(lit, Scuff(), Color.white, 1, 10, 3006, 2, fine ? 0.975f - 0.35f * wear : 0.35f)), "glass") }; break;
                 case Smoke: o = new[] { (Sheet(flat, null, d.Deep * 0.55f, 2, 0, 3001, 2), "glass"), (Sheet(lit, null, A(d.Film * 0.4f, 0.12f), 1, 10, 3005, 2, 0.96f), "glass") }; break;
+                case Lens: o = new[] { (Sheet(flat, null, Color.Lerp(d.Light, Color.white, 0.8f), 2, 0, 3001, 2), "glass"), (Sheet(lit, null, A(d.Film * 0.4f, 0.03f), 1, 10, 3005, 2, 0.96f), "glass") }; break;
                 case Bubble: o = new[] { (Sheet(lit, null, new Color(1, 1, 1, 0.05f), 1, 10, 3003, 2, 0.97f), "glass"), (Sheet(lit, null, new Color(1, 1, 1, 0.03f), 1, 1, 3003, 1, 0.9f), "metal") }; break;
                 default: o = new[] { (Solid(z), d.Rim) }; break;      // 透明材质的反光只认场景天空，指定不了反射图；棱边用金属材质才照得到彩带
             }

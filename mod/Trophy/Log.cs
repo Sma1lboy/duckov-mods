@@ -52,7 +52,7 @@ namespace Trophy
             try
             {
                 if (!on || begun != r.ID || !Open()) return; on = false; var got = r.dead ? null : leaving; leaving = null; if (!r.dead && got == null) return; if (!Book.End(r.ID, r.dead)) return;
-                if (got is (Dictionary<int, (int n, int value)> all, double worth, string map, string when) g) { foreach (var t in Book.Gained(start, g.all.ToDictionary(k => k.Key, k => k.Value.n)).Where(RareType).ToList()) if (Book.Put(t, g.when, g.map, g.all[t].value)) News.Add(t); var past = Past(); if (past.Count > Book.seen) Book.Read(past, false, t => false); else Book.Rich((long)(g.worth - worth), g.map, g.when); }
+                if (got.HasValue) { var g = got.Value; foreach (var t in Book.Gained(start, g.all.ToDictionary(k => k.Key, k => k.Value.n)).Where(RareType).ToList()) if (Book.Put(t, g.when, g.map, g.all[t].value)) News.Add(t); var past = Past(); if (past.Count > Book.seen) Book.Read(past, false, t => false); else Book.Rich((long)(g.worth - worth), g.map, g.when); }
                 Save();
             }
             catch (Exception e) { Debug.LogError("[Trophy] 一局结束 " + e); }

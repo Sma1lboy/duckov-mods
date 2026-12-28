@@ -70,12 +70,12 @@ namespace Gunsmith
             var spare = new List<Item>(); foreach (var inv in bags) if (inv != null) foreach (var i in inv) if (i != null && !i.IsBeingDestroyed) spare.Add(i); foreach (var s in now) if (s.Value.Content != null && changed.Contains(s.Key) && !used.Contains(s.Value.Content)) spare.Add(s.Value.Content);
             foreach (var p in plan.Parts)
             {
-                var r = new Row { Path = p.Path, Type = p.Type }; b.Rows.Add(r); var pf = ItemAssetsCollection.GetPrefab(p.Type); var slot = SlotIn(gun, plan, p.Path); r.Slot = slot != null ? slot.DisplayName : p.Path.Split('/').Last(); if (!changed.Contains(p.Path)) { r.Kind = Kind.Keep; continue; }
+                var r = new Row { Path = p.Path, Type = p.Type }; b.Rows.Add(r); var pf = ItemAssetsCollection.GetPrefab(p.Type); var slot = SlotIn(gun, plan, p.Path); r.Slot = slot != null ? Ghost.NameOf(slot) : p.Path.Split('/').Last(); if (!changed.Contains(p.Path)) { r.Kind = Kind.Keep; continue; }
                 if (pf == null || slot == null || !pf.Tags.Check(slot.requireTags, slot.excludeTags)) { r.Kind = Kind.Misfit; continue; }
                 r.Mine = spare.Where(i => i.TypeID == p.Type && !used.Contains(i)).OrderBy(i => i.InInventory == null).ThenBy(i => i.Slots == null ? 0 : i.Slots.Count(x => x.Content != null)).FirstOrDefault(); if (r.Mine != null) { used.Add(r.Mine); r.Kind = Kind.Have; continue; }
                 if (sale.TryGetValue(p.Type, out var o) && left[p.Type] > 0) { left[p.Type]--; r.Kind = Kind.Buy; r.Shop = o.shop; r.Price = o.price; } else r.Kind = Kind.Lack;
             }
-            foreach (var s in now) if (s.Value.Content != null && plan.At(s.Key) == 0 && !Moved(s.Key)) b.Rows.Add(new Row { Path = s.Key, Type = s.Value.Content.TypeID, Kind = Kind.Strip, Mine = s.Value.Content, Slot = s.Value.DisplayName }); return b;
+            foreach (var s in now) if (s.Value.Content != null && plan.At(s.Key) == 0 && !Moved(s.Key)) b.Rows.Add(new Row { Path = s.Key, Type = s.Value.Content.TypeID, Kind = Kind.Strip, Mine = s.Value.Content, Slot = Ghost.NameOf(s.Value) }); return b;
         }
         /// <summary>方案里那个槽长什么样。子槽要看方案选的父件，不看现在装的。</summary>
         private static Slot SlotIn(Item gun, Plan plan, string path) { int cut = path.LastIndexOf('/'); if (cut < 0) return gun.Slots?.GetSlot(path); var host = ItemAssetsCollection.GetPrefab(plan.At(path.Substring(0, cut))); return host == null || host.Slots == null ? null : host.Slots.GetSlot(path.Substring(cut + 1)); }

@@ -10,7 +10,7 @@ namespace Contracts
     {
         private static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>(); private static readonly Dictionary<string, Mesh> meshes = new Dictionary<string, Mesh>(); private static Texture2D puff, plane, ring, pool;
         private static Color Hex(int v) => new Color((v >> 16) / 255f, (v >> 8 & 255) / 255f, (v & 255) / 255f);
-        private static readonly Dictionary<string, (int tint, float metal, float smooth, int glow)> kinds = new Dictionary<string, (int, float, float, int)> { { "shell", (0x8A9C68, .05f, .3f, 0) }, { "rib", (0x6B7C50, .05f, .3f, 0) }, { "steel", (0xB4BCBE, .45f, .5f, 0) }, { "wood", (0x9A7446, 0, .12f, 0) }, { "strap", (0xF08236, 0, .2f, 0) }, { "dark", (0x3A4246, .2f, .35f, 0) }, { "cloth", (0xE2723A, 0, .1f, 0) }, { "cloth2", (0xE9E4D6, 0, .1f, 0) }, { "cord", (0xCFC8B4, 0, .1f, 0) }, { "lamp", (0xFF4A2A, 0, .4f, 0xFF4A2A) }, { "white", (0xFFFFFF, 0, .2f, 0) } };
+        private static readonly Dictionary<string, (int tint, float metal, float smooth, int glow)> kinds = new Dictionary<string, (int, float, float, int)> { { "shell", (0x8A9C68, .05f, .3f, 0) }, { "rib", (0x6B7C50, .05f, .3f, 0) }, { "steel", (0xB4BCBE, .45f, .5f, 0) }, { "wood", (0x9A7446, 0, .12f, 0) }, { "strap", (0xF08236, 0, .2f, 0) }, { "dark", (0x3A4246, .2f, .35f, 0) }, { "cloth", (0xE2723A, 0, .1f, 0) }, { "cloth2", (0xE9E4D6, 0, .1f, 0) }, { "cord", (0xCFC8B4, 0, .1f, 0) }, { "lamp", (0xFF4A2A, 0, .4f, 0xFF4A2A) }, { "white", (0xFFFFFF, 0, .2f, 0) }, /* 警报箱：深灰箱体，红色警示带 */ { "ashell", (0x3C4146, .25f, .35f, 0) }, { "arib", (0x2B2F33, .25f, .35f, 0) }, { "astrap", (0xD9291F, 0, .3f, 0x5A0A06) } };
 
         /// <summary>和场景同一套着色器，光照、阴影、夜色都跟着走。</summary>
         public static Material Mat(string k)
@@ -22,6 +22,13 @@ namespace Contracts
         private static GameObject Part(Transform p, string k, Shape s, bool shade = true)
         {
             var m = new Mesh { name = "CT_" + k, indexFormat = s.v.Count > 60000 ? IndexFormat.UInt32 : IndexFormat.UInt16 }; m.SetVertices(s.v); m.SetNormals(s.n); m.SetUVs(0, s.uv); m.SetTriangles(s.tri, 0); m.RecalculateBounds(); m.RecalculateTangents(); var go = new GameObject(k); go.transform.SetParent(p, false); go.AddComponent<MeshFilter>().sharedMesh = m; var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = Mat(k); r.shadowCastingMode = shade ? ShadowCastingMode.On : ShadowCastingMode.Off; go.AddComponent<Scrap>().mesh = m; return go;
+        }
+
+        /// <summary>把军用货箱改成警报箱的样子：同一个模型，深灰箱体、红色警示带，去掉空投的白十字，灯放大。远看不会当成空投。</summary>
+        public static void Alarm(Transform crate, Renderer lamp)
+        {
+            foreach (var r in crate.GetComponentsInChildren<MeshRenderer>(true)) { if (r.name == "white") r.enabled = false; else if (r.name == "shell" || r.name == "rib" || r.name == "strap") r.sharedMaterial = Mat("a" + r.name); }
+            if (lamp != null) { var t = lamp.transform; var mf = lamp.GetComponent<MeshFilter>(); var c = mf != null && mf.sharedMesh != null ? mf.sharedMesh.bounds.center : Vector3.zero; t.localScale = Vector3.one * 1.8f; t.localPosition = -c * 0.8f; /* 网格的顶点带着位置，绕灯自己的中心放大 */ }
         }
 
         /// <summary>军用货箱：木托盘、带筋的箱体、护角、搭扣、两道捆扎带、顶上一盏灯。1.9 × 1.25 × 1.25 米。</summary>

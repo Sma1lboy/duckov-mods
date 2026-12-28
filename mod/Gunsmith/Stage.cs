@@ -64,9 +64,13 @@ namespace Gunsmith
         // ---- 枪 ----
         public void Show(Item ghost)
         {
-            gun = ghost; agent = ghost.ActiveAgent != null ? ghost.ActiveAgent : ghost.CreateHandheldAgent(); if (agent == null) return; var t = agent.transform; t.SetParent(pivot, false); t.localPosition = Vector3.zero; t.localRotation = Quaternion.identity; t.localScale = Vector3.one;
-            foreach (var b in agent.GetComponents<Behaviour>()) b.enabled = false; Back(Skin()); Dress(); Measure(); Home(true);
+            if (gun != null) gun.onSlotContentChanged -= Changed; gun = ghost; gun.onSlotContentChanged += Changed; try { agent = ghost.ActiveAgent != null ? ghost.ActiveAgent : ghost.CreateHandheldAgent(); } catch (Exception e) { agent = ghost.ActiveAgent; Debug.LogWarning($"[Gunsmith] {ghost.TypeID} 的模型没搭全: {e}"); } /* 别的模组的枪挂点重名时原版会抛错，那时枪身已经在了，配件不显示但照样能改 */ if (agent == null) return; var t = agent.transform; t.SetParent(pivot, false); t.localPosition = Vector3.zero; t.localRotation = Quaternion.identity; t.localScale = Vector3.one;
+            foreach (var b in agent.GetComponents<Behaviour>()) if (Vanilla(b)) b.enabled = false; Back(Skin()); Mend.Table(agent, gun); Dress(); Measure(); Home(true);
         }
+        /// <summary>配件换了，枪身自带的瞄具可能要跟着切。这时枪声那些数还没重算，等到这一帧末尾再切。</summary>
+        private void Changed(Item _, Slot __) => swap = true; private bool swap;
+        /// <summary>只关游戏自己的开火、换弹那些脚本。别的模组靠枪上的脚本显示配件，关了配件就不见了。</summary>
+        private static bool Vanilla(Behaviour b) { string n = b.GetType().Assembly.GetName().Name; return n.StartsWith("TeamSoda") || n.StartsWith("ItemStats") || n.StartsWith("Unity") || n == "Assembly-CSharp"; }
         /// <summary>配件换过以后，新出现的零件也要进摄影棚的图层，关掉粒子和射线。</summary>
         private void Dress()
         {
@@ -115,7 +119,7 @@ namespace Gunsmith
         /// <summary>枪身坐标里的位置。装着的看模型中心，空的看原装件或挂点；枪模没给这个槽留位置就返回假。</summary>
         public bool Where(Slot s, out Vector3 at)
         {
-            at = box.center; if (agent == null || s == null) return false; if (Middle(GraphicOf(s.Content)?.transform, out var m)) { at = m; return true; } if (!Point(s, out var p)) return Guess(s.Key, out at);
+            at = box.center; if (agent == null || s == null) return false; if (Middle(GraphicOf(s.Content)?.transform, out var m)) { at = m; return true; } if (!Point(s, out var p)) { var node = s.Master == gun ? agent.transform.Find("Sockets/" + s.Key) : null; if (!Guns.Mounts.Placed(node)) return Guess(s.Key, out at); at = agent.transform.InverseTransformPoint(node.position); return true; } /* 没登记的挂点也能告诉我们卡片放哪 */
             if (p.hideIfPluged != null && Middle(p.hideIfPluged.transform, out m)) { at = m; return true; } at = agent.transform.InverseTransformPoint(p.socketPoint.position); return true;
         }
         /// <summary>测试用：枪在画面里占的范围。</summary>
@@ -183,7 +187,7 @@ namespace Gunsmith
 
         private void LateUpdate()
         {
-            if (cam == null) return; float dt = Runner.Delta; if (agent != null && ++tick % 12 == 0) Dress();
+            if (cam == null) return; float dt = Runner.Delta; if (swap) { swap = false; if (Mend.Swap(agent, gun)) { Dress(); Refit(); } } if (agent != null && ++tick % 12 == 0) { if (tick == 120) Mend.Do(agent, gun.TypeID); /* 皮肤这时已经穿好 */ Dress(); }
             for (int i = slides.Count - 1; i >= 0; i--)
             {
                 var s = slides[i]; if (s.T == null) { if (s.Kill != null) Destroy(s.Kill); slides.RemoveAt(i); continue; } s.Time += dt; float k = Mathf.Clamp01(s.Time / s.Long);
@@ -215,6 +219,6 @@ namespace Gunsmith
             RenderSettings.ambientMode = kept.mode; RenderSettings.ambientLight = kept.sky; RenderSettings.ambientEquatorColor = kept.eq; RenderSettings.ambientGroundColor = kept.ground; RenderSettings.ambientProbe = kept.probe; RenderSettings.fog = kept.fog;
             Shader.SetGlobalColor("_SodaUnknowColor", kept.unknown); Shader.SetGlobalColor("SodaPointLight_EnviromentTint", kept.tint); Shader.SetGlobalFloat("SunFogNearDistance", kept.near); Shader.SetGlobalFloat("SunFogFarDistance", kept.far);
         }
-        private void OnDestroy() { Drop(ref rt, cam); Drop(ref rt2, twin); foreach (var r in new[] { wall, dark }) if (r != null) Destroy(r.sharedMaterial); }
+        private void OnDestroy() { if (gun != null) gun.onSlotContentChanged -= Changed; Drop(ref rt, cam); Drop(ref rt2, twin); foreach (var r in new[] { wall, dark }) if (r != null) Destroy(r.sharedMaterial); }
     }
 }

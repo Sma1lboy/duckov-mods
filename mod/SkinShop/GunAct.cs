@@ -68,7 +68,7 @@ namespace SkinShop
         // ---- 检视 ----
         private void Hurt(DamageInfo _) => Cancel();
         private void Cancel() { if (look >= 0) { look = -1; Phase = ""; hurry = true; } }
-        private bool Free() => me != null && gun != null && !gun.IsReloading() && !me.Running && !me.Dashing && me.AdsValue < 0.1f && !(me.CurrentAction != null && me.CurrentAction.Running) && (health == null || !health.IsDead) && View.ActiveView == null;
+        private bool Free() => me != null && gun != null && !FirstPerson.Holds(gun) && !gun.IsReloading() && !me.Running && !me.Dashing && me.AdsValue < 0.1f && !(me.CurrentAction != null && me.CurrentAction.Running) && (health == null || !health.IsDead) && View.ActiveView == null;
         public bool Inspect() { if (look >= 0 || !Free() || Time.time - shotAt < 0.25f) return false; look = 0; done.Clear(); Blockers(); Snd.Play("cloth", gameObject); return true; }
         private static bool Pressed() { var k = Keyboard.current; var g = Gamepad.current; return InputManager.InputActived && (k != null && k[Config.Now.InspectKey].wasPressedThisFrame || g != null && g.dpad.up.isPressed && g.rightStickButton.wasPressedThisFrame); }
         private bool Once(string k) => done.Add(k);
@@ -102,6 +102,8 @@ namespace SkinShop
             zoom.To = look >= 0 && !Calm.On ? 1 : 0; if (look >= 0) hurry = false; zoom.Step(hurry ? dt * 3 : dt); Woods(zoom.X > 0.3f); if (hurry) blend.Step(dt * 2); /* 被打断就赶紧把镜头还给玩家 */ Eye(); Light(Mathf.Clamp01(zoom.X));
 
             if (zoom.X > 0.25f && blocks.Count > 0 && !blocked) { blocked = true; foreach (var r in blocks) if (r != null) r.forceRenderingOff = true; }      // 要赶在引擎收集这一帧画什么之前
+            // 第一人称的枪由那边的模组摆，我们再动一次枪根就会从画面里掉下去。只让枪机、弹匣、扳机这些零件照常动
+            if (FirstPerson.Holds(gun)) { foreach (var r in rigs) if (r.Root != null && r.Root.gameObject.activeInHierarchy) Drive(r); return; }
             // 存原位
             gunAt = transform.localPosition; gunRot = transform.localRotation; bodyAt = body.localPosition; bodyRot = body.localRotation; bodySize = body.localScale; if (arm != null) { armRot = arm.localRotation; armAt = arm.localPosition; } if (wing != null) { wingRot = wing.localRotation; wingAt = wing.localPosition; } posed = true;
             if (Mathf.Abs(lean.X) > 0.01f) { var f = transform.forward; f.y = 0; body.rotation = Quaternion.AngleAxis(-lean.X, Vector3.Cross(Vector3.up, f.normalized)) * body.rotation; body.position -= f.normalized * lean.X * 0.009f; float q = Mathf.Clamp(lean.X * 0.007f, -0.05f, 0.09f); body.localScale = Vector3.Scale(bodySize, new Vector3(1 + q * 0.5f, 1 - q, 1 + q * 0.5f)); }     // 整只鸭子被顶一下：后退、后仰、压扁再弹回

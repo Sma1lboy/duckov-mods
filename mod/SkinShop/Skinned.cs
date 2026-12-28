@@ -30,6 +30,16 @@ namespace SkinShop
         }
     }
 
+    /// <summary>
+    /// 换了枪模以后，原版枪身的网格藏起来和还回去。别的模组切视角时会把枪上的网格全打开（enabled），所以两个开关都关：
+    /// forceRenderingOff 让它当帧就画不出来，每帧再把 enabled 关回去，免得有人照着这把枪复制时连原枪一起带走。只看自己记着的那几块。
+    /// </summary>
+    internal static class Bare
+    {
+        public static void Hide(List<Renderer> l) { for (int i = 0; i < l.Count; i++) { var r = l[i]; if (r == null) continue; if (r.enabled) r.enabled = false; if (!r.forceRenderingOff) r.forceRenderingOff = true; } }
+        public static void Show(List<Renderer> l) { foreach (var r in l) if (r != null) { r.enabled = true; r.forceRenderingOff = false; } }
+    }
+
     /// <summary>一款皮肤怎么做：手里用哪个组件，贴图怎么提前备。加一款就写一个，登记到 All。</summary>
     internal abstract class Craft
     {

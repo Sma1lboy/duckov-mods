@@ -41,12 +41,12 @@ namespace SkinShop
                         if (g == 4 && !(lite && !Weld.Off)) Gloss.Add(o, mesh, 0.55f * (dim < 1 ? 0.22f : 1) * style.GlossPower * (look.Fine ? 1 : 0.55f), style.Gloss, lite ? null : wear, trash); Triangles += (int)mesh.GetIndexCount(0) / 3;
                         if (spent.ElapsedMilliseconds >= 5) { await System.Threading.Tasks.Task.Yield(); if (dead || this == null) return; spent.Restart(); }
                     }
-                if (lite) Weld.Far(t, trash); root.SetActive(true); foreach (var r in old) if (r != null) { r.enabled = false; hidden.Add(r); } Ready = true;
+                if (lite) Weld.Far(t, trash); root.SetActive(true); hidden.AddRange(old); Bare.Hide(hidden); Ready = true;
             }
             catch (Exception e) { Debug.LogError("[SkinShop] 头盔背包没换成，保留原样：" + e); Undo(); }
         }
-        private void Update() { if (lamp != null) { float k = 0.8f + 0.2f * Mathf.Sin(Time.time * 2.1f); lamp.SetColor("_EmissionColor", lampC * k); } }
-        private void Undo() { if (root != null) DestroyImmediate(root); foreach (var r in hidden) if (r != null) r.enabled = true; hidden.Clear(); foreach (var x in trash) if (x != null) Destroy(x); trash.Clear(); }
+        private void Update() { Bare.Hide(hidden); if (lamp != null) { float k = 0.8f + 0.2f * Mathf.Sin(Time.time * 2.1f); lamp.SetColor("_EmissionColor", lampC * k); } }
+        private void Undo() { if (root != null) DestroyImmediate(root); Bare.Show(hidden); hidden.Clear(); foreach (var x in trash) if (x != null) Destroy(x); trash.Clear(); }
         private void OnDestroy() { dead = true; Undo(); }
     }
 }

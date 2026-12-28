@@ -55,8 +55,8 @@ namespace Gunsmith
         /// <summary>同口径、做完了的子弹，按穿甲从低到高。</summary>
         public static List<Item> Bullets(Item g)
         {
-            int cal = "Caliber".GetHashCode(); string want = g.Constants.GetString(cal); if (string.IsNullOrEmpty(want)) return new List<Item>(); var tag = GameplayDataSettings.Tags.Bullet;
-            return ItemAssetsCollection.Instance.entries.Select(e => e.prefab).Where(i => i != null && i.Icon != null && i.Icon.name != "cross" && !i.DisplayName.StartsWith("*") && i.Tags.Contains(tag) && i.Constants.GetString(cal) == want).OrderBy(i => i.Constants.GetFloat("ArmorPiercingGain".GetHashCode())).ThenBy(i => i.Value).ToList();
+            int cal = "Caliber".GetHashCode(); string want = g.Constants?.GetString(cal); if (string.IsNullOrEmpty(want)) return new List<Item>(); var tag = GameplayDataSettings.Tags.Bullet;
+            return Bench.Every() /* 连别的模组加的子弹 */ .Where(i => i.Icon != null && i.Icon.name != "cross" && !i.DisplayName.StartsWith("*") && i.Tags != null && i.Tags.Contains(tag) && i.Constants != null && i.Constants.GetString(cal) == want).OrderBy(i => i.Constants.GetFloat("ArmorPiercingGain".GetHashCode())).ThenBy(i => i.Value).ToList();
         }
 
         public static async UniTaskVoid Go(Item real, List<Inventory> bags, ItemCustomizeView view, int ammo = 0)

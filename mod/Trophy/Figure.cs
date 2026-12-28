@@ -31,7 +31,7 @@ namespace Trophy
             catch (Exception e) { Debug.LogWarning("[Trophy] 成套外观没穿上: " + e.Message); foreach (var r in own) if (r != null) r.forceRenderingOff = false; }
         }
         private Shade Now => sets[at];
-        public override string Title => Now == null ? Ui.L("现在身上的", "What you wear now") : Now.Name + Ui.L(" 成套", " set"); public override Color Tone => Now == null ? Ui.Text : Color.Lerp(Color.white, Now.Glow, 0.35f); public override string Note => Now == null ? sets.Count == 1 ? Ui.L("抽到极品，这里就能换成套的头盔和背包", "Exquisite skins unlock matching helmet and backpack") : "" : Ui.L("头盔和背包，只换样子", "Helmet and backpack, looks only");
+        public override string Title => Now == null ? Ui.L("现在身上的", "What you wear now") : Now.Name + Ui.L(" 成套", " set"); public override Color Tone => Now == null ? Ui.Text : Color.Lerp(Color.white, Now.Glow, 0.35f); public override string Note => Now == null ? !Skins.Here ? Ui.L("照你现在的样子摆的", "Dressed just like you are now") : sets.Count == 1 ? Ui.L("抽到极品，这里就能换成套的头盔和背包", "Exquisite skins unlock matching helmet and backpack") : "" : Ui.L("头盔和背包，只换样子", "Helmet and backpack, looks only");
         public override string Act => Now != null ? Skins.Suit == Now.Id ? Ui.L("穿着呢，按一下脱掉", "Wearing it, press to take off") : Ui.L("穿上", "Wear it") : ""; public override string Turn => sets.Count > 1 ? Ui.L("换一套看看", "next set") : "";
         public override void Use() { if (Now != null && !Skins.Suited(Skins.Suit == Now.Id ? "" : Now.Id)) Duckov.UI.NotificationText.Push(Ui.L("现在换不了", "Can't change that right now")); }
         public override void Next(int way) { at = (at + way + sets.Count) % sets.Count; Put(); }

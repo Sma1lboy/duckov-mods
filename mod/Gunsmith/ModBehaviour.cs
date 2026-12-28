@@ -19,11 +19,12 @@ namespace Gunsmith
             if (late.Count > 0 && (Time.unscaledTime > due || view != null && view.open)) Put();
             if (view == null) { if (Time.unscaledTime < next) return; next = Time.unscaledTime + 0.5f; if (!LevelManager.LevelInited) return; /* 不问 Instance：没有关卡时它每次都翻遍场景，约 4 毫秒 */ view = FindObjectOfType<ItemCustomizeView>(true); if (view == null) return; }
             Errand.Tick(view); bool want = view.open && view.Target != null && view.Target != broken && view.Target.GetComponent<ItemSetting_Gun>() != null;
+            if (bench != null && bench.Failed) { broken = bench.Real; want = false; }
             if (bench != null && (!want || bench.Real != view.Target)) { Destroy(bench.gameObject); bench = null; }
             if (!view.open) broken = null; if (!want || bench != null) return;
             try { bench = Bench.Open(view); } catch (Exception e) { Debug.LogError("[Gunsmith] 打不开，改用原版页: " + e); broken = view.Target; if (bench != null) Destroy(bench.gameObject); bench = null; foreach (Transform t in view.transform) if (t.name == "Gunsmith") Destroy(t.gameObject); }
         }
-        private void Update() => doors.Tick();
+        private void Update() { doors.Tick(); Mend.Hand(); }
         private void OnDisable() { alive = false; Put(); doors.Close(); if (bench != null) Destroy(bench.gameObject); bench = null; view = null; }
     }
 }

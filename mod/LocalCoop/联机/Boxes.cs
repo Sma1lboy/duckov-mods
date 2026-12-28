@@ -52,8 +52,10 @@ namespace NetCoop
             if (!On || b == null || b.Inventory == null || body == null || IsDown(m) || (b.transform.position - body.transform.position).magnitude > 7f || !b.gameObject.activeInHierarchy) { Shut(m, k, true); Net.Log(m.Name + " 开不了 " + k + (b == null ? "：没有这个箱子" : "")); return; } Hand(m, k, b).Forget();
         }
         private static void Shut(Mate m, BoxRef k, bool say) { Put(Net.Begin(Msg.BoxDeny), k).Bool(say); Net.Send(m, true); }
+        /// <summary>客机打开了箱子，在房主这边触发：原版的 OnStartLoot 只认本机的人，而且会打开界面，不能借用。别的模组可能用反射订阅，不要改名。</summary>
+        public static event Action<InteractableLootbox> GuestOpened;
         private static async UniTaskVoid Hand(Mate m, BoxRef k, InteractableLootbox b)
-        { float t = Time.realtimeSinceStartup; while (b != null && b.Inventory.Loading && Time.realtimeSinceStartup - t < 5) await UniTask.Yield(); if (!On || b == null || m.Away) return; var s = Share(k, b); s.Remote.Add(m); s.Late.Remove(m); s.Board.Open(m.Index); Number(s); s.Board.Advance(Net.Time, found); SendContents(s, m); SendMarks(s); }
+        { float t = Time.realtimeSinceStartup; while (b != null && b.Inventory.Loading && Time.realtimeSinceStartup - t < 5) await UniTask.Yield(); if (!On || b == null || m.Away) return; var s = Share(k, b); s.Remote.Add(m); s.Late.Remove(m); s.Board.Open(m.Index); Number(s); s.Board.Advance(Net.Time, found); SendContents(s, m); SendMarks(s); try { GuestOpened?.Invoke(b); } catch (Exception e) { Debug.LogError("[NetCoop] GuestOpened 的订阅者出错: " + e); } }
 
         private static void WriteContents(Crate s, Writer w)
         { w.U16(Mathf.Clamp(s.Inv.Capacity, 0, ItemWire.MaxPos + 1)).Bool(s.Inv.NeedInspection); int n = 0; for (int i = 0; i < s.Inv.Content.Count && i <= ItemWire.MaxPos; i++) if (s.Inv.Content[i] != null) n++; w.Var((uint)n); for (int i = 0; i < s.Inv.Content.Count && i <= ItemWire.MaxPos; i++) { var x = s.Inv.Content[i]; if (x == null) continue; w.Var((uint)i).Var((uint)s.Ids[x]); ItemWire.Write(w, Plain(x, true)); } }

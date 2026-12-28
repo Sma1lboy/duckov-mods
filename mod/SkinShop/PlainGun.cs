@@ -132,7 +132,7 @@ namespace SkinShop
                     }
                 }
             }
-            foreach (var q in done) if (q.Root != null) q.Root.name = q.Far ? "~far" : "~near"; rigs.AddRange(done); foreach (var r in olds) if (r != null) { r.enabled = false; hidden.Add(r); } foreach (var b in added) if (b != null) b.SetActive(true); Pick(); Show();
+            foreach (var q in done) if (q.Root != null) q.Root.name = q.Far ? "~far" : "~near"; rigs.AddRange(done); hidden.AddRange(olds); Bare.Hide(hidden); foreach (var b in added) if (b != null) b.SetActive(true); Pick(); Show();
         }
         private void Shot() { slide = pull = 1; }
         /// <summary>画面里枪有多小，不是单看距离。局内俯视永远是远的一层，背包立绘复制的也是它。</summary>
@@ -140,7 +140,7 @@ namespace SkinShop
         private void Show() { foreach (var q in rigs) if (q.Root != null && q.Root.activeSelf != (q.Far == Distant)) q.Root.SetActive(q.Far == Distant); }
         private void LateUpdate()
         {
-            if (!Ready) return; Shine.Dim(false); float dt = Time.deltaTime; slide = Mathf.MoveTowards(slide, 0, dt / 0.085f); pull = Mathf.MoveTowards(pull, 0, dt / 0.16f); float back = slide * slide * (3 - 2 * slide), drop = 0, rack = 0; bool gone = false;
+            if (!Ready) return; Bare.Hide(hidden); Shine.Dim(false); float dt = Time.deltaTime; slide = Mathf.MoveTowards(slide, 0, dt / 0.085f); pull = Mathf.MoveTowards(pull, 0, dt / 0.16f); float back = slide * slide * (3 - 2 * slide), drop = 0, rack = 0; bool gone = false;
             if (gun != null) { var p = gun.GetReloadProgress(); if (p.inProgress && p.total > 0) { float t = p.current / p.total; drop = t < 0.3f ? Mathf.SmoothStep(0, 1, t / 0.3f) : t < 0.6f ? 1 : Mathf.SmoothStep(1, 0, (t - 0.6f) / 0.18f); gone = t > 0.3f && t < 0.6f; if (t > 0.82f) { rack = Mathf.Sin(Mathf.Clamp01((t - 0.82f) / 0.16f) * Mathf.PI); back = Mathf.Max(back, rack); } } }
             BoltBack = back * travel; MagDown = drop * 0.2f; Pick(); Show();
             foreach (var q in rigs)
@@ -149,6 +149,6 @@ namespace SkinShop
                 if (q.Mag != null) { q.Mag.localPosition = q.MagAt + new Vector3(0, -0.2f, 0.05f) * drop; q.Mag.localRotation = Quaternion.Euler(drop * 16, 0, 0); q.Mag.localScale = gone ? Vector3.zero : Vector3.one; }
             }
         }
-        private void OnDestroy() { dead = true; if (gun != null) gun.OnShootEvent -= Shot; foreach (var r in hidden) if (r != null) r.enabled = true; foreach (var g in added) if (g != null) DestroyImmediate(g); foreach (var t in trash) if (t != null) Destroy(t); }
+        private void OnDestroy() { dead = true; if (gun != null) gun.OnShootEvent -= Shot; Bare.Show(hidden); foreach (var g in added) if (g != null) DestroyImmediate(g); foreach (var t in trash) if (t != null) Destroy(t); }
     }
 }

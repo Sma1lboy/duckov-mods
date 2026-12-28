@@ -15,10 +15,11 @@ namespace Trophy
     {
         private const float GunStep = 2.15f, Wide1 = 2f; private List<Wall.Panel> panels = new List<Wall.Panel>();
         /// <summary>先算好要多长的墙。枪按皮肤商城的清单来，排法见 Wall。</summary>
-        private void Plan() { panels.Clear(); if (Skins.Look()) panels = Wall.Plan(Skins.Guns.Select(g => (g, Skins.Shades(g).Length)), GunStep, 0.5f, 0.6f, out half); if (panels.Count == 0) half = 3.2f; }
+        private void Plan() { panels.Clear(); if (Skins.Look()) panels = Wall.Plan(Skins.Guns.Select(g => (g, Skins.Shades(g).Length)), GunStep, 0.5f, 0.6f, out half); if (panels.Count == 0) half = 3.6f; }
         private void Fill()
         {
             if (panels.Count > 0) try { GunWall(); } catch (Exception e) { Debug.LogError("[Trophy] 枪墙 " + e); }
+            else try { Pegs(); } catch (Exception e) { Debug.LogError("[Trophy] 挂自己的枪 " + e); }
             try { things.Add(new Table(this, held)); } catch (Exception e) { Debug.LogError("[Trophy] 拆枪桌 " + e); }
             try { Rack(); } catch (Exception e) { Debug.LogError("[Trophy] 战利品架 " + e); } try { things.Add(new Figure(this, duck, new Vector3(-half - 1.75f, 0, 4.7f))); } catch (Exception e) { Debug.LogError("[Trophy] 人物台 " + e); } try { Score(); } catch (Exception e) { Debug.LogError("[Trophy] 战绩墙 " + e); }
         }
@@ -35,6 +36,27 @@ namespace Trophy
                     for (int r = 0; r < mine.Length; r++) on.Add(new Hung(this, mine[r], new Vector3(x, top - r * gap, Back1 - 0.3f), all.Where(o => o.Color == c && o.Gun == mine[r]).OrderByDescending(o => o.Fine).ThenBy(o => o.Wear).ToList(), rows1 > 2 ? 1.75f : Wide1)); things.Add(new Bay(this, on));
                 }
             }
+        }
+        // ---- 没装皮肤商城：这面墙挂自己现有的枪，一种一把，最多六把 ----
+        private void Pegs()
+        {
+            var mine = Table.Mine(held).GroupBy(i => i.TypeID).Select(g => g.Key).Take(6).ToList(); Box("panel", 0, Back1 - 0.03f, 6.9f, 0.08f, 2.1f, 3.5f, Hex(0x2B2724), null); var order = new[] { 1, 0, 2 }; // 最值钱的在正中
+            for (int c = 0; c < 3; c++) { float x = (order[c] - 1) * GunStep; var on = new List<Peg>(); for (int r = 0; r < 2; r++) { var at = new Vector3(x, 2.98f - r * 1.32f, Back1 - 0.3f); Hooks(at); int i = r * 3 + c; if (i < mine.Count) on.Add(new Peg(this, mine[i], at)); } Spot(x, on.Count > 0); if (on.Count > 0) things.Add(new Pair(on)); }
+            if (mine.Count == 0) { var p = Plate(new Vector3(0, 2.3f, Back1 - 0.5f), 400, 62, 0.62f); Write(p, Ui.L("有了枪，就会挂在这里", "Your guns will hang here"), 0, 19, 400, 18, Ui.Text, TextAlignmentOptions.Top); }
+        }
+        private void Hooks(Vector3 at) { foreach (int q in new[] { -1, 1 }) { Shape(PrimitiveType.Cube, at + new Vector3(q * 0.34f, -0.2f, 0.12f), new Vector3(0.05f, 0.05f, 0.3f), Vector3.zero, Hex(0x8A7048)); Shape(PrimitiveType.Cube, at + new Vector3(q * 0.34f, -0.15f, -0.04f), new Vector3(0.05f, 0.13f, 0.04f), Vector3.zero, Hex(0x8A7048)); } }
+        private sealed class Peg
+        {
+            public readonly int Type; public readonly Vector3 Home; private readonly Transform pivot; private float yaw = 90, spin;
+            public Peg(Room r, int type, Vector3 at) { Type = type; Home = at; pivot = new GameObject("gun").transform; pivot.SetParent(r.land, false); pivot.localPosition = at; pivot.localRotation = Quaternion.Euler(0, 90, 0); Show.Of(type, pivot, 1.8f, out _, 0.8f); r.Halo(at + Vector3.forward * 0.2f, 2.2f, 1.3f, Warm * new Color(1, 1, 1, 0.3f)).sortingOrder = -3; r.Pool(at, 1.9f, 2.4f); }
+            public void Tick(float dt, float near) { if (near > 0.3f) { spin = Mathf.MoveTowards(spin, 24, dt * 30); yaw += spin * dt; } else { spin = 0; yaw = Mathf.LerpAngle(yaw, 90, 1 - Mathf.Exp(-dt * 6)); } pivot.localPosition = Home + new Vector3(0, 0, Closer.z) * Mathf.SmoothStep(0, 1, near); pivot.localRotation = Quaternion.Euler(0, yaw, 0); }
+        }
+        /// <summary>上下两把共用一个站位。只看，不能拿。</summary>
+        private sealed class Pair : Exhibit
+        {
+            private readonly List<Peg> guns; private int at; public Pair(List<Peg> l) { guns = l; Stand = 3.4f; Reach = GunStep / 2; Far = 4.1f; At = l[0].Home + Closer; } private int Shots => Log.Book != null && Log.Book.shots.TryGetValue(guns[at].Type, out int n) ? n : 0;
+            public override string Title => Name(guns[at].Type); public override string Note => Shots > 0 ? Ui.L($"局里打了 {Shots:N0} 发，从装上收藏室算起", $"{Shots:N0} rounds fired in raids since you got this room") : Ui.L("以后在局里打了多少发，会记在这里", "Rounds you fire in raids will be counted here"); public override string Turn => guns.Count > 1 ? Ui.L("看这一列的另一把", "next in this column") : "";
+            public override void Next(int way) { at = (at + way + guns.Count) % guns.Count; At = guns[at].Home + Closer; } public override void Tick(float dt, float near) { for (int i = 0; i < guns.Count; i++) guns[i].Tick(dt, i == at ? near : 0); }
         }
         private static readonly Vector3 Closer = new Vector3(0, 0.05f, -1.05f);
         /// <summary>一列枪共用一个站位，Q、E 在这一列里换着看。</summary>
@@ -64,7 +86,7 @@ namespace Trophy
             public Hung(Room r, int gun, Vector3 at, List<Owned> have, float wide)
             {
                 room = r; Type = gun; Home = at; Have = have; this.wide = wide; pivot = new GameObject("gun").transform; pivot.SetParent(r.land, false); pivot.localPosition = at; pivot.localRotation = Quaternion.Euler(0, 90, 0); shape = Show.Of(gun, pivot, wide, out _); if (shape != null) foreach (var m in shape.GetComponentsInChildren<MeshRenderer>(true)) { m.sharedMaterials = Enumerable.Repeat(r.Pot(Hex(0x282421)), m.sharedMaterials.Length).ToArray(); m.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
-                if (have.Count == 0) return; foreach (int q in new[] { -1, 1 }) { r.Shape(PrimitiveType.Cube, at + new Vector3(q * 0.34f, -0.2f, 0.12f), new Vector3(0.05f, 0.05f, 0.3f), Vector3.zero, Hex(0x8A7048)); r.Shape(PrimitiveType.Cube, at + new Vector3(q * 0.34f, -0.15f, -0.04f), new Vector3(0.05f, 0.13f, 0.04f), Vector3.zero, Hex(0x8A7048)); }
+                if (have.Count == 0) return; r.Hooks(at);
                 halo = r.Halo(at + Vector3.forward * 0.2f, wide * 1.25f, wide * 0.72f, Color.clear); halo.sortingOrder = -3; r.Pool(at, 1.9f, 2.4f); wait = 0.15f + turn1++ % 14 * 0.12f; Pick(0, false);
             }
             private int want = -1; private bool next; public void Pick(int i, bool now = true) { if (i == want) return; want = i; next = true; if (now) wait = 0; }
@@ -102,7 +124,7 @@ namespace Trophy
         private Transform Set(Transform on, Piece p, Vector3 at, float wide, float high, float label)
         {
             var i = ItemAssetsCollection.GetPrefab(p.type); if (i == null) return null; var hold = new GameObject("piece").transform; hold.SetParent(on, false); hold.localPosition = at;
-            if (Show.Of(p.type, hold, wide, out float tall, high) != null) { hold.localPosition = at + Vector3.up * (tall / 2 + 0.02f); hold.localRotation = Quaternion.Euler(0, i.GetComponent<ItemSetting_Gun>() != null ? 78 : 205, 0); }
+            if (Show.Of(p.type, hold, wide, out float tall, high) != null) { hold.localPosition = at + Vector3.up * (tall / 2 + 0.02f); hold.localRotation = Quaternion.Euler(0, i.GetComponent<ItemSetting_Gun>() != null ? 78 : 205, 0); if (Thin(tall, wide)) { hold.localRotation *= Lean; float low = hold.GetComponentsInChildren<MeshRenderer>().Where(r => r.enabled).Select(r => r.bounds.min.y).DefaultIfEmpty(hold.position.y).Min(); hold.position += Vector3.up * (on.TransformPoint(at).y + 0.02f - low); } }
             else if (i.Icon != null)
             {
                 float s = Mathf.Min(wide, high) * 0.92f; hold.localRotation = Quaternion.Euler(9, -8, 0); void Part(Vector3 pos, Vector3 size, Color c) { var g = Shape(PrimitiveType.Cube, pos, size, Vector3.zero, c); g.transform.SetParent(hold, false); g.transform.localPosition = pos; g.transform.localScale = size; g.transform.localRotation = Quaternion.identity; }
@@ -110,6 +132,8 @@ namespace Trophy
             }
             if (label > 0) { bool big = label > 100; float tall1 = big ? 17 : 13.5f, size = big ? 12.5f : 10; var t = Plate(at + new Vector3(0, -0.1f - tall1 / 200, -0.35f), label, tall1, 0.92f); t.parent.SetParent(on, true); var w = Write(t, i.DisplayName, 3, 0, label - 6, size, Ui.Text, TextAlignmentOptions.Center); w.enableAutoSizing = true; w.fontSizeMin = 5; w.fontSizeMax = size; w.rectTransform.sizeDelta = new Vector2(label - 6, tall1); ((RectTransform)t.parent).sizeDelta = new Vector2(Mathf.Min(label, w.GetPreferredValues(i.DisplayName).x * 1.02f + 10), tall1); w.rectTransform.Fill(3, 0, 3, 0); /* 挂在木条下面的小铭牌，按字数定宽 */ } return hold;
         }
+        /// <summary>门禁卡这类扁的东西，平放着看不见，立起来摆。</summary>
+        private static readonly Quaternion Lean = Quaternion.Euler(-68, 0, 0); private static bool Thin(float tall, float wide) => tall < wide * 0.16f;
         private static string Say(Piece p) => string.Join("　", new[] { p.when.Split(' ')[0], p.map, Ui.L("当时值 ", "worth ") + p.value.ToString("N0") }.Where(s => s != ""));
         private static Color Red(int type) => Ui.OfRarity(Ui.RarityOf(ItemAssetsCollection.GetPrefab(type)));
         private sealed class Stand1 : Exhibit
@@ -126,7 +150,7 @@ namespace Trophy
         {
             const float z = 4.35f, y = 1.05f, s = 1.15f, h = 1.2f; Color dark = Hex(0x2B2522), brass = Hex(0xB08D54); Box("plinth", x, z, 1.05f, 1.05f, 0.48f, 0.96f, Hex(0x4A443E), null); Box("cap", x, z, 1.24f, 1.24f, 1, 0.09f, dark, null); Box("cloth", x, z, 1.04f, 1.04f, y + 0.004f, 0.02f, Hex(0x6A2F2A), null); Solid(x, z, 1.2f, 1.2f, 1.6f); Spot(x, true); Lamp(x, z - 0.5f, 2.6f, Warm * 1.8f, y + 0.85f);
             foreach (int a in new[] { -1, 1 }) foreach (int b in new[] { -1, 1 }) Box("rail", x + a * s / 2, z + b * s / 2, 0.028f, 0.028f, y + h / 2, h, brass, null); foreach (float t in new[] { 0.02f, h }) foreach (int a in new[] { -1, 1 }) { Box("rail", x, z + a * s / 2, s, 0.028f, y + t, 0.028f, brass, null); Box("rail", x + a * s / 2, z, 0.028f, s, y + t, 0.028f, brass, null); }
-            var dome = new Dome1 { Stand = 2.2f, Reach = 0.75f, Far = 4.9f, At = new Vector3(x, y + 0.5f, z), Flat = p != null && (ItemAssetsCollection.GetPrefab(p.type)?.ItemGraphic == null), P = p }; if (p != null) { dome.Turned = Set(land, p, new Vector3(x, y + 0.02f, z), 0.86f, 0.8f, 0); Halo(new Vector3(x, y + 0.5f, z + 0.5f), 1.1f, 1.2f, new Color(1, 0.86f, 0.62f, 0.3f)); }
+            var dome = new Dome1 { Stand = 2.2f, Reach = 0.75f, Far = 4.9f, At = new Vector3(x, y + 0.5f, z), Flat = p != null && (ItemAssetsCollection.GetPrefab(p.type)?.ItemGraphic == null), P = p }; if (p != null) { dome.Turned = Set(land, p, new Vector3(x, y + 0.02f, z), 0.86f, 0.8f, 0); if (dome.Turned != null && !dome.Flat) dome.Rest = Quaternion.Inverse(Quaternion.Euler(0, dome.Turned.localEulerAngles.y, 0)) * dome.Turned.localRotation; Halo(new Vector3(x, y + 0.5f, z + 0.5f), 1.1f, 1.2f, new Color(1, 0.86f, 0.62f, 0.3f)); }
             Glass(new Vector3(x, y + h / 2, z - s / 2), new Vector3(0, 0, 0), s, h, 1); Glass(new Vector3(x + s / 2, y + h / 2, z), new Vector3(0, -90, 0), s, h, 0.6f); Glass(new Vector3(x - s / 2, y + h / 2, z), new Vector3(0, 90, 0), s, h, 0.6f); Glass(new Vector3(x, y + h, z), new Vector3(90, 0, 0), s, s, 0.7f);
             var card = Plate(new Vector3(x, 0.62f, z - 0.54f), 88, 24, 0.7f); var w = Write(card, p == null ? Ui.L("留给最值钱的那件", "For your best find") : ItemAssetsCollection.GetMetaData(p.type).DisplayName, 4, 5, 80, 11, Ui.Text, TextAlignmentOptions.Top); w.enableAutoSizing = true; w.fontSizeMin = 6; w.fontSizeMax = 11; things.Add(dome);
         }
@@ -141,8 +165,8 @@ namespace Trophy
         private void Wipe() { foreach (var (m, _) in panes) Destroy(m); panes.Clear(); if (shine != null) Destroy(shine); }
         private sealed class Dome1 : Exhibit
         {
-            public Piece P; public Transform Turned; public bool Flat; private float t; private float yaw = 205; public override string Title => P == null ? Ui.L("空着", "Empty") : ItemAssetsCollection.GetMetaData(P.type).DisplayName; public override Color Tone => P == null ? Ui.Text : Red(P.type); public override string Note => P == null ? Ui.L("带出来的东西里，最值钱的一件会放进来", "Your most valuable find goes in here") : Say(P);
-            public override void Tick(float dt, float near) { if (Turned == null) return; yaw += dt * Mathf.Lerp(8, 20, near); t += dt; Turned.localRotation = Flat ? Quaternion.Euler(9, Mathf.Sin(t * 0.7f) * 28, 0) : Quaternion.Euler(0, yaw, 0); /* 展牌背面没东西看，只左右摆 */ }
+            public Piece P; public Transform Turned; public bool Flat; public Quaternion Rest = Quaternion.identity; private float t; private float yaw = 205; public override string Title => P == null ? Ui.L("空着", "Empty") : ItemAssetsCollection.GetMetaData(P.type).DisplayName; public override Color Tone => P == null ? Ui.Text : Red(P.type); public override string Note => P == null ? Ui.L("带出来的东西里，最值钱的一件会放进来", "Your most valuable find goes in here") : Say(P);
+            public override void Tick(float dt, float near) { if (Turned == null) return; yaw += dt * Mathf.Lerp(8, 20, near); t += dt; Turned.localRotation = Flat ? Quaternion.Euler(9, Mathf.Sin(t * 0.7f) * 28, 0) : Quaternion.Euler(0, yaw, 0) * Rest; /* 展牌背面没东西看，只左右摆 */ }
         }
 
         // ---- 战绩墙 ----
@@ -165,6 +189,7 @@ namespace Trophy
         public static GameObject Of(int type, Transform on, float wide, out float tall, float high = 9)
         {
             tall = 0; var i = ItemAssetsCollection.GetPrefab(type); if (i == null || i.ItemGraphic == null) return null; var box = new GameObject("box"); box.SetActive(false); var g = UnityEngine.Object.Instantiate(i.ItemGraphic.gameObject, box.transform); // 先放进没激活的节点，脚本一次都不会跑
+            foreach (var l in g.GetComponentsInChildren<SodaPointLight>(true)) { var o = l.gameObject; UnityEngine.Object.DestroyImmediate(l); foreach (var c in new Component[] { o.GetComponent<MeshRenderer>(), o.GetComponent<MeshFilter>() }) if (c != null) UnityEngine.Object.DestroyImmediate(c); } /* 光源自带一个看不见的方块，算进大小会把东西缩得很小、悬在半空 */
             for (int k = 0; k < 4; k++) foreach (var c in g.GetComponentsInChildren<Component>(true).Reverse()) if (c != null && !(c is Transform) && !(c is MeshFilter) && !(c is MeshRenderer)) UnityEngine.Object.DestroyImmediate(c);
             foreach (var t in g.GetComponentsInChildren<Transform>(true)) { t.gameObject.layer = 0; if (t.name.StartsWith("ShowIf_")) t.gameObject.SetActive(false); else if (t.name.StartsWith("HideIf_")) t.gameObject.SetActive(true); }
             g.transform.SetParent(on, false); UnityEngine.Object.Destroy(box); if (!Fit(g, on, wide, high)) { UnityEngine.Object.Destroy(g); return null; } tall = Size(g, on).size.y; return g;

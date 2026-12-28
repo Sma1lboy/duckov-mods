@@ -14,9 +14,9 @@ using UnityEngine;
 namespace Contracts
 {
     /// <summary>一张图里的总管：发单子、盯进度、放事件、结账。换图时丢掉重来，跟着一局走的在 Trip 里。</summary>
-    internal sealed class Raid : MonoBehaviour
+    internal sealed partial class Raid : MonoBehaviour
     {
-        public static Raid Me; public readonly Run Run = Trip.Run; public List<Job> Offers = new List<Job>(); public List<Beat> Beats = new List<Beat>(); public List<Place> Places = new List<Place>(); public List<(Place place, CountDownArea area)> Exits = new List<(Place, CountDownArea)>(); public Drop Air; public Item Thing; public CharacterMainControl Prey; public Leak Leak = Trip.Leak; public uint Seed; public Board3 Board; public Hud Hud; public int Leaks, Lured; public Vector3 LastLeak;
+        public static Raid Me; public readonly Run Run = Trip.Run; public List<Job> Offers = new List<Job>(); /* 这一局挑中的大事件和小事件，进图时定好 */ public List<Shot> Beats = new List<Shot>(); public List<Place> Places = new List<Place>(); public List<(Place place, CountDownArea area)> Exits = new List<(Place, CountDownArea)>(); public Drop Air; public Item Thing; public CharacterMainControl Prey; public Leak Leak = Trip.Leak; public uint Seed; public Board3 Board; public Hud Hud; public int Leaks, Lured; public Vector3 LastLeak;
         private readonly Dictionary<string, CharacterMainControl> preys = new Dictionary<string, CharacterMainControl>(); private readonly HashSet<int> opened = new HashSet<int>(); private SimplePointOfInterest mark; private Dice dice; private float ready = -1, look; private int carrier; private bool laying; private Light glint; private Vector3 thingAt;
         /// <summary>进图多久了（从单子递上来算）。</summary>
         public float Age => ready < 0 ? 0 : Time.time - ready; public CharacterMainControl Bearer { get; private set; }
@@ -28,27 +28,32 @@ namespace Contracts
         public MiniMapSettings.MapEntry Entry { get { if (sceneOfEntry != Spot.Scene && MiniMapSettings.Instance != null) { sceneOfEntry = Spot.Scene; entry = MiniMapSettings.Instance.maps.FirstOrDefault(m => m != null && m.sceneID == Spot.Scene && m.sprite != null); } return entry; } }
         /// <summary>人在另一个子场景里（地下室、室内），或者正在换。</summary>
         public bool Away => home != null && Spot.Scene != home; private string home, sceneOfEntry; private float seek;
-        private float Now => LevelManager.Instance != null ? LevelManager.Instance.LevelTime : 0;
+        /// <summary>这一局过了多久。换图后原版的时间从零开始，要加上前面几张图里待过的，不然来回换图能一直拖着搜捕队不来。</summary>
+        private float Now => LevelManager.Instance != null ? LevelManager.Instance.LevelTime + past : 0; private float past;
+        /// <summary>从别的图过来，头一分钟什么都不放，别一落地就来人。</summary>
+        private const float Settle = 60; private bool Settling => past > 0 && LevelManager.Instance != null && LevelManager.Instance.LevelTime < Settle;
 
         private void Awake()
         {
             Me = this; Seed = Ahead.Seed(RaidUtilities.CurrentRaid.ID); dice = new Dice(Seed ^ 0xA5A5u); LevelManager.OnEvacuated += Out; RaidUtilities.OnRaidEnd += Ended; Health.OnDead += Killed; InteractableLootbox.OnStartLoot += Looted; Run.changed += Turned; MultiSceneCore.OnSubSceneLoaded += Came;
         }
-        private void OnDestroy() { LevelManager.OnEvacuated -= Out; RaidUtilities.OnRaidEnd -= Ended; Health.OnDead -= Killed; InteractableLootbox.OnStartLoot -= Looted; Run.changed -= Turned; MultiSceneCore.OnSubSceneLoaded -= Came; Marks.Drop(mark); if (Hud != null) Destroy(Hud.gameObject); if (Board != null) Destroy(Board.gameObject); if (Air != null) Destroy(Air.gameObject); foreach (var q in Squads) if (q != null) Destroy(q.gameObject); if (Moving != null) Destroy(Moving.gameObject); Marks.Drop(prizeMark); if (glint != null) Destroy(glint.gameObject); Signals.Clear(); if (Me == this) Me = null; }
+        private void OnDestroy() { LevelManager.OnEvacuated -= Out; RaidUtilities.OnRaidEnd -= Ended; Health.OnDead -= Killed; InteractableLootbox.OnStartLoot -= Looted; Run.changed -= Turned; MultiSceneCore.OnSubSceneLoaded -= Came; Marks.Drop(mark); if (Hud != null) Destroy(Hud.gameObject); if (Board != null) Destroy(Board.gameObject); if (Air != null) Destroy(Air.gameObject); foreach (var q in Squads) if (q != null) Destroy(q.gameObject); if (Moving != null) Destroy(Moving.gameObject); Strike(); Marks.Drop(prizeMark); if (glint != null) Destroy(glint.gameObject); Signals.Clear(); if (Me == this) Me = null; }
 
         private void Update()
         {
             if (!LevelManager.LevelInited || !LevelManager.AfterInit || CharacterMainControl.Main == null) return; if (ready < 0) { ready = Time.time + 1.5f; return; } if (Time.time < ready) return; if (MultiSceneCore.Instance == null || MultiSceneCore.Instance.IsLoading) return; if (Hud == null) Begin(); if (Over) return;
-            if (!Away) foreach (var b in Beats) if (b.at > 0 && Now >= b.at - b.warn) { b.at = -1; Fire(b); }
-            if (Time.time > look) { look = Time.time + 0.2f; Watch(); Rich(); if (!Away) Late(); } if (Run.state == State.Holding && Settings.Now.leak && Leak.Tick(Time.time)) Expose();
+            if (!Away) foreach (var b in Beats) if (b.at > 0 && !Settling && Now >= b.at - b.ev.Lead && !(Neighbor.Busy && b.ev.steps.Any(x => x.use == "squad"))) { b.at = -1; Fire(b); }
+            if (Time.time > look) { look = Time.time + 0.2f; Watch(); Rich(); if (!Away) { Late(); Steps(); } } if (Run.state == State.Holding && Settings.Now.leak && Leak.Tick(Time.time)) Expose();
         }
 
         private void Begin()
         {
+            Neighbor.Forget(); float began = Time.time - LevelManager.Instance.LevelTime; if (float.IsNaN(Trip.Zero)) Trip.Zero = began; past = Mathf.Max(0, began - Trip.Zero);
             // g 是空的：不认识的图，只把带过来的单子做完，不发新的，也不放事件
             var g = Land.Here; home = Spot.Scene; var from = CharacterMainControl.Main.transform.position; Places = g?.Places().ToList() ?? new List<Place>(); var fixedExits = g?.Exits(); foreach (var p in Places) p.far = Land.Flat(Land.Of(p), from); Exits = fixedExits ?? Land.Exits(Places); foreach (var e in Exits) e.place.far = Land.Flat(Land.Of(e.place), from);
-            Hud = Hud.Make(); Trip.Keep(Hud.gameObject); Board = Board3.Make(); if (Trip.Open) Carry(); if (g != null && !Trip.Event) Beats = Plan.Make(Seed, Settings.Now.strength, g.Beats.Where(k => k == "drop" ? Settings.Now.drop : k == "squad" ? Settings.Now.squad : k != "exit" || Settings.Now.exit).ToList()); if (g != null && Settings.Now.prize && !Trip.Prize) Treasure().Forget(); if (g != null && Settings.Now.jobs && Run.state == State.None) { Offers = Core.Board.Deal(Seed, EXPManager.Level, Places.Where(p => p.far > 25 && Reach(p, from)).ToList(), Exits.Select(e => e.place).ToList(), Leaders()); var booked = Ahead.Take(g.Id); if (booked != null) Booked(booked, from); else if (Settings.Now.offer) Hud.Offer(Offers.Count); }
-            Log.Info($"{MultiSceneCore.MainSceneID}：地方 {Places.Count}，出口 {Exits.Count}，单子 {string.Join("、", Offers.Select(j => j.Title(true) + " " + j.pay))}，事件 {string.Join("、", Beats.Select(b => b.kind + "@" + b.at.ToString("0")))}");
+            Hud = Hud.Make(); Trip.Keep(Hud.gameObject); Board = Board3.Make(); if (Trip.Open) Carry(); var start = new List<Core.Event>(); if (g != null) { var list = roster = Manifests.Own; var ask = asked = Today(g); Beats = Schedule.Timed(list, Seed, ask).Where(b => b.ev.slot == "main" ? !Trip.Event : !Trip.Minor).ToList(); if (past > 0) Schedule.Push(Beats, Now + Settle); /* 换图时已经过了点的，往后挪开 */ late = Schedule.Late(list, ask); start = Schedule.Start(list, ask); }
+            bool Uses(string block) => start.Any(e => e.steps.Any(x => x.use == block)); if (Uses("stash") && !Trip.Prize) Treasure().Forget(); if (Uses("jobs") && Run.state == State.None) { Offers = Core.Board.Deal(Seed, EXPManager.Level, Places.Where(p => p.far > 25 && Reach(p, from)).ToList(), Exits.Select(e => e.place).ToList(), Leaders()); var booked = Ahead.Take(g.Id); if (booked != null) Booked(booked, from); else if (Settings.Now.offer) Hud.Offer(Offers.Count); }
+            Log.Info($"{MultiSceneCore.MainSceneID}：地方 {Places.Count}，出口 {Exits.Count}，单子 {string.Join("、", Offers.Select(j => j.Title(true) + " " + j.pay))}，事件 {string.Join("、", Beats.Select(b => b.ev.id + "@" + b.at.ToString("0")))}");
         }
 
         /// <summary>
@@ -134,14 +139,6 @@ namespace Contracts
         private void Killed(Health h, DamageInfo info) { if (Prey == null || h != Prey.Health) return; Prey = null; if (People.Mine(info.fromCharacter)) Run.Kill(); else if (Run.state == State.Active) { Run.Dead(); Hud?.Say(Text.L("被人抢先了", "Beaten to it"), Text.L("目标死在别人手里，这单作废", "Someone else got the target"), 4); } }
 
         // ---------- 事件 ----------
-        private void Fire(Beat b)
-        {
-            Trip.Event = true;
-            var d = new Dice(b.seed); var me = CharacterMainControl.Main; if (me == null) return; var here = me.transform.position; Spot Named(Vector3 at) => new Spot { at = at, zh = Land.Name(at, Places, true), en = Land.Name(at, Places, false) }; var s = Settings.Now;
-            if (b.kind == "drop" && s.drop && Air == null) { var spot = Land.Open(d, Places, Exits.Select(e => Land.Of(e.place)).ToList()); if (spot == null) Log.Info("没有合适的落点，这局不投"); else Call(spot, b.warn, b.seed); }
-            else if (b.kind == "squad" && s.squad) { var gate = Far(d, here); if (gate != null && Places.Count > 0) Enter(Named(gate.Value), Land.Of(d.Of(Places.Where(p => p.worth > 1).DefaultIfEmpty(Places[0]).ToList())), 3, b.warn, false, b.seed); }
-            else if (b.kind == "exit" && s.exit && Moving == null) { var open = Exits.Where(e => e.area != null && e.area.isActiveAndEnabled).ToList(); if (open.Count == 0) return; var old = d.Of(open); var pool = Land.Gates().Where(g => Land.Flat(g, Land.Of(old.place)) > 60 && Land.Flat(g, here) > 35 && Land.Near(here, g)).ToList(); if (pool.Count > 0) Shift(old.area, Named(d.Of(pool)), 75); }
-        }
         /// <summary>进场的路口：离玩家够远，走得到。</summary>
         private Vector3? Far(Dice d, Vector3 here) { var l = Land.Gates().Where(g => Land.Flat(g, here) > 70 && Land.Near(here, g)).ToList(); return l.Count == 0 ? (Vector3?)null : d.Of(l); }
         public Squad Enter(Spot at, Vector3 goal, int size, float wait, bool hunt, uint seed)
@@ -177,15 +174,15 @@ namespace Contracts
             catch (Exception e) { Debug.LogException(e); }
         }
         private void Rich() { if (prizeSignal == 0) return; if (Prize != null && prizeIn != null && Prize.InInventory == prizeIn) return; Signals.End(prizeSignal); prizeSignal = 0; Marks.Drop(prizeMark); prizeMark = null; bool mine = Prize != null && People.All.Any(p => p.CharacterItem != null && Prize.GetRoot() == p.CharacterItem); if (mine) { Sfx.Play("got", 0.8f); Hud.Say(Text.L("那件值钱的到手了", "You found the spotted loot"), Prize.DisplayName, 4, "gem"); } else Hud.Say(Text.L("那件值钱的被拿走了", "The spotted loot is gone"), Text.L("有人比你先到", "Someone got there first"), 4); }
-        private void Late() { if (!Settings.Now.pressure) return; int w = Pressure.Due(Now, Waves, Settings.Now.strength); if (w < 0) return; Waves++; var d = new Dice(Seed + (uint)w * 31 + 5); var here = CharacterMainControl.Main.transform.position; var g = Far(d, here); if (g != null) Enter(new Spot { at = g.Value, zh = Land.Name(g.Value, Places, true), en = Land.Name(g.Value, Places, false) }, here, Pressure.Size(w), 20, true, d.Next()); }
+        private void Late() { if (late == null || Settling || Neighbor.Busy) return; int w = Schedule.Due(late, Now, Waves, Settings.Now.strength, Trip.Wave); if (w < 0) return; Waves++; Trip.Wave = Now; var d = new Dice(Seed + (uint)w * 31 + 5); var here = CharacterMainControl.Main.transform.position; var g = Far(d, here); int men = g != null ? Room(Schedule.Men(late, w)) : 0; if (men > 0) Enter(new Spot { at = g.Value, zh = Land.Name(g.Value, Places, true), en = Land.Name(g.Value, Places, false) }, here, men, 20, true, d.Next()); }
 
         // ---------- 结账 ----------
         /// <summary>游戏在写存档之前发这个事件，所以钱、物资和背包写在同一次存档里，读档不会多给也不会少给。</summary>
         private void Out(EvacuationInfo info)
         {
-            Over = true;
-            if (Run.job == null || Run.state == State.None || Run.state == State.Lost || Run.state == State.Paid) return; var exit = Exits.OrderBy(e => Land.Flat(Land.Of(e.place), info.position)).Select(e => e.place.id).FirstOrDefault(); bool had = Holder() != null; bool ok = Run.Out(exit); if (Thing != null && (had || ok && Run.job.kind == Kind.Fetch)) { Trip.Scrap(Thing); Thing = null; }
-            if (ok) { EconomyManager.Add(Run.job.pay); Pack(Run.job).Forget(); Stats.Won(Run.job.pay); } else Stats.Fail(); Receipt.Show(Run.job, ok);
+            Over = true; var exit = Exits.OrderBy(e => Land.Flat(Land.Of(e.place), info.position)).Select(e => e.place.id).FirstOrDefault(); long bonus = Bonus(exit, out var why); if (bonus > 0) EconomyManager.Add(bonus); // 事件的额外报酬和悬赏在同一刻给，写进同一次存档
+            if (Run.job == null || Run.state == State.None || Run.state == State.Lost || Run.state == State.Paid) { if (bonus > 0) Receipt.Show(null, false, bonus, why); return; } bool had = Holder() != null; bool ok = Run.Out(exit); if (Thing != null && (had || ok && Run.job.kind == Kind.Fetch)) { Trip.Scrap(Thing); Thing = null; }
+            if (ok) { EconomyManager.Add(Run.job.pay); Pack(Run.job).Forget(); Stats.Won(Run.job.pay); } else Stats.Fail(); Receipt.Show(Run.job, ok, bonus, why);
         }
         /// <summary>物资直接进仓库的待领区。预制体早就载入了，这里当场做出来，不等。</summary>
         private static async UniTaskVoid Pack(Job j) { foreach (var g in j.goods) for (int k = 0; k < g.n; k++) { var i = ItemAssetsCollection.InstantiateSync(g.id); if (i != null) { i.Inspected = true; PlayerStorage.Push(i, true); } } await UniTask.CompletedTask; }

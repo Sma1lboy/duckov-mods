@@ -63,10 +63,12 @@ namespace Contracts
         /// <summary>落点离得近时镜头轻轻顿一下。</summary>
         private void Shake() { float d = People.Near(at); if (d < 26) CameraShaker.Shake(Vector3.down * (0.35f * (1 - d / 26)), CameraShaker.CameraShakeTypes.explosion); }
 
-        private void Chest()
+        private void Chest() { box = Shell("Contracts_DropBox", transform, at, crate.rotation, Text.Key("DropBox", "空投箱", "Airdrop crate"), Open); Stock(box.Inventory).Forget(); }
+        /// <summary>一只能翻的箱子的壳：互动范围、挡子弹的墙、开箱要站多久。空投箱和警报箱共用。</summary>
+        internal static InteractableLootbox Shell(string obj, Transform parent, Vector3 at, Quaternion rot, string name, float open)
         {
-            var go = Make.Obj("Contracts_DropBox", transform, at, LayerMask.NameToLayer("Interactable"), false); go.transform.rotation = crate.rotation; var c = go.AddComponent<BoxCollider>(); c.isTrigger = true; c.center = Vector3.up * 0.6f; c.size = new Vector3(2.7f, 1.4f, 2.05f); var wall = Make.Obj("wall", go.transform, at, LayerMask.NameToLayer("Wall")); wall.transform.localRotation = Quaternion.identity; var w = wall.AddComponent<BoxCollider>(); w.center = Vector3.up * 0.55f; w.size = new Vector3(1.9f, 1.1f, 1.25f);
-            var name = Text.Key("DropBox", "空投箱", "Airdrop crate"); box = Make.Add<InteractableLootbox>(go, ("displayNameKey", name), ("needInspect", true), ("showPickAllButton", true), ("interactTime", Open), ("finishWhenTimeOut", false), ("interactMarkerOffset", Vector3.up * 1.5f), ("overrideInteractName", true), ("_overrideInteractNameKey", name), ("interactCollider", c)); go.SetActive(true); Stock(box.Inventory).Forget();
+            var go = Make.Obj(obj, parent, at, LayerMask.NameToLayer("Interactable"), false); go.transform.rotation = rot; var c = go.AddComponent<BoxCollider>(); c.isTrigger = true; c.center = Vector3.up * 0.6f; c.size = new Vector3(2.7f, 1.4f, 2.05f); var wall = Make.Obj("wall", go.transform, at, LayerMask.NameToLayer("Wall")); wall.transform.localRotation = Quaternion.identity; var w = wall.AddComponent<BoxCollider>(); w.center = Vector3.up * 0.55f; w.size = new Vector3(1.9f, 1.1f, 1.25f);
+            var box = Make.Add<InteractableLootbox>(go, ("displayNameKey", name), ("needInspect", true), ("showPickAllButton", true), ("interactTime", open), ("finishWhenTimeOut", false), ("interactMarkerOffset", Vector3.up * 1.5f), ("overrideInteractName", true), ("_overrideInteractNameKey", name), ("interactCollider", c)); go.SetActive(true); return box;
         }
         private static List<Core.Crate.Thing> pool; public static List<Core.Crate.Thing> Pool()
         {

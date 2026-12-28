@@ -14,12 +14,14 @@ namespace Contracts
     internal static class Trip
     {
         public static Run Run = new Run(); public static Leak Leak = Fresh(); /// <summary>来过几队搜捕队。</summary>
-        public static int Waves; /// <summary>大事件和值钱的东西，一局各一次。</summary>
-        public static bool Event, Prize;
+        public static int Waves; /// <summary>大事件、小事件和值钱的东西，一局各一次。</summary>
+        public static bool Event, Minor, Prize; /// <summary>事件刷出来过多少敌人；记下的额外报酬是第几档（0 没有）和它叫什么。</summary>
+        public static int Men, Bonus; public static string BonusName; /// <summary>这一局第一张图是什么时刻开始的（Time.time），还没进图是 NaN；上一队搜捕队是整局的第几秒来的。</summary>
+        public static float Zero = float.NaN, Wave = float.NegativeInfinity;
         private static Leak Fresh() => new Leak { every = 28 };
         public static bool Open => Run.state == State.Active || Run.state == State.Holding || Run.state == State.Ready;
         /// <summary>原版开新的一局时才清。</summary>
-        public static void Clear(RaidUtilities.RaidInfo _) { Run = new Run(); Leak = Fresh(); Waves = 0; Event = Prize = false; }
+        public static void Clear(RaidUtilities.RaidInfo _) { Run = new Run(); Leak = Fresh(); Waves = Men = Bonus = 0; Zero = float.NaN; Wave = float.NegativeInfinity; Event = Minor = Prize = false; }
 
         /// <summary>给借来的原版物品换上目标物的名字。名字不进存档，换图后要再来一次。</summary>
         public static void Dress(Item i, Job j) { i.MaxStackCount = 1; i.DisplayNameRaw = Text.Key("Thing", j.thingZh, j.thingEn); i.SetBool("ContractsTarget", true); i.Inspected = true; i.FromInfoKey = "Contracts_Thing"; }

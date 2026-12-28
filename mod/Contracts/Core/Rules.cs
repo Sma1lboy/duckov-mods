@@ -106,27 +106,6 @@ namespace Contracts.Core
         public static (float x, float z) Blur(Dice d) { double a = d.F * Math.PI * 2; float r = d.In(8, 15); return ((float)Math.Cos(a) * r, (float)Math.Sin(a) * r); }
     }
 
-    /// <summary>一局里会发生什么，进图时就定好。每局至多一件大事，开头两分半不打扰。</summary>
-    public sealed class Beat { public string kind; public float at, warn; public uint seed; }
-    public static class Plan
-    {
-        /// <summary>strength：0 没有，1 少，2 平常，3 多。kinds 是这张图能办的事。</summary>
-        public static List<Beat> Make(uint seed, int strength, IList<string> kinds)
-        {
-            var d = new Dice(seed ^ 0x5bd1e995u); var l = new List<Beat>(); if (strength <= 0 || kinds.Count == 0) return l; float one = strength == 1 ? 0.45f : strength == 2 ? 0.8f : 1f;
-            if (d.F < one) { var k = d.Of(kinds); l.Add(new Beat { kind = k, at = d.In(150, 270), warn = 50, seed = d.Next() }); }
-            return l;
-        }
-    }
-
-    /// <summary>越晚越紧：没有倒计时赶人，只是第八分钟起不时有搜捕队进场，一次比一次多；强度就是最多来几次。</summary>
-    public static class Pressure
-    {
-        public static float At(int wave, int strength) => 480 + wave * (strength >= 3 ? 150 : 210); public static int Size(int wave) => 2 + wave;
-        /// <summary>现在该来第几队了；不该来是 -1。</summary>
-        public static int Due(float now, int sent, int strength) => strength > 0 && sent < strength && now >= At(sent, strength) ? sent : -1;
-    }
-
     /// <summary>一件值钱的东西：至少紫色，挑一件，价钱有上下限，跟着等级走。</summary>
     public static class Prize
     {
