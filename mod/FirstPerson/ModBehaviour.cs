@@ -5,26 +5,78 @@ namespace FirstPerson
     public class ModBehaviour : Duckov.Modding.ModBehaviour
     {
         const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-        Type api, controller; float next; bool off; object done; Hands hands; View view; Push push; Func<bool> isFirst; readonly Fix fix = new Fix(); readonly Style style = new Style(); readonly Dictionary<int, int> lent = new Dictionary<int, int>(); readonly HashSet<int> lentAim = new HashSet<int>(); readonly Dictionary<int, Vector2?> lines = new Dictionary<int, Vector2?>();
+        Type api, controller; float next; bool off; object done; Hands hands; Roll roll; SceneCues cues; Sky sky; View view; Push push; DefaultView defaultView; ControlHint controlHint; Recoil recoil; Laser laser;
+        void OnEnable() { if (defaultView == null) defaultView = gameObject.AddComponent<DefaultView>(); if (controlHint == null) { controlHint = gameObject.AddComponent<ControlHint>(); controlHint.DefaultView = defaultView; } Range.Attach(gameObject); CoverSight.Attach(gameObject); SightStyle.Attach(gameObject); } Func<bool> isFirst; readonly Fix fix = new Fix(); readonly Style style = new Style(); readonly Dictionary<int, int> lent = new Dictionary<int, int>(); readonly HashSet<int> lentAim = new HashSet<int>(); readonly Dictionary<int, Vector2?> lines = new Dictionary<int, Vector2?>();
 
         void LateUpdate()
         {
-            if (off || Time.unscaledTime < next) return; next = Time.unscaledTime + 0.1f;
+            if (!off) { if (controller != null) { RecoilOption.Ensure(); SightModeOption.Ensure(); SkyOption.Ensure(); SceneCuesOption.Ensure(); } try { Clean.Frame(); Size(); } catch (Exception e) { off = true; Debug.LogError("[FirstPerson] 停用: " + e); } } if (off || Time.unscaledTime < next) return; next = Time.unscaledTime + 0.1f;
             try { Look(); } catch (Exception e) { off = true; Debug.LogError("[FirstPerson] 和第一人称模组对不上，停用: " + (e.InnerException ?? e)); }
         }
 
-        void OnDisable() { try { fix.Undo(); style.Undo(); Clean.Undo(); if (view != null) Destroy(view); if (push != null) Destroy(push); push = null; if (hands != null) Destroy(hands); hands = null; view = null; if (controller != null) Spin.Undo(controller, Me, Any); } catch (Exception e) { Debug.LogError("[FirstPerson] 还原失败: " + e); } }
+        /// <summary>枪挂在鸭子手上，角色换了模型、调了大小，枪就跟着一起变大变小，照门和准星全离开画面正中。第一人称里枪一律按原来的大小；回到俯视、换枪、停用时还回去。</summary>
+        void Size()
+        {
+            var main = CharacterMainControl.Main; var gun = main != null && api != null && controller != null && First() ? main.GetGun() : null; var t = gun != null ? gun.transform : null;
+            if (sized != t) { SizeBack(); if (t != null) { sized = t; sizedWas = t.localScale; } } if (t == null || t.parent == null) return;
+            var s = t.parent.lossyScale; if (Mathf.Min(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z)) < 1e-3f) return; var want = new Vector3(sizedWas.x / s.x, sizedWas.y / s.y, sizedWas.z / s.z); if (t.localScale != want) t.localScale = want;
+        }
+        void SizeBack() { if (sized != null) sized.localScale = sizedWas; sized = null; } Transform sized; Vector3 sizedWas;
+
+        internal static void Restore(string part, Action undo)
+        {
+            try { undo(); }
+            catch (Exception e) { Debug.LogError("[FirstPerson] 还原失败 " + part + ": " + e); }
+        }
+
+        void Remove<T>(ref T component) where T : MonoBehaviour
+        {
+            var old = component;
+            component = null;
+            if (old == null) return;
+            Restore(typeof(T).Name, () => { old.enabled = false; Destroy(old); });
+        }
+
+        void OnDisable()
+        {
+            Restore("开镜模式", () => SightStyle.Detach(gameObject));
+            Restore("掩体", () => CoverSight.Detach(gameObject));
+            Restore("射程", () => Range.Detach(gameObject));
+            Restore("枪身缩放", SizeBack);
+            Restore("瞄具位置", fix.Undo);
+            Restore("持枪姿势", style.Undo);
+            Restore("视角效果", Clean.Undo);
+            Remove(ref view);
+            Remove(ref push);
+            Remove(ref defaultView);
+            Remove(ref controlHint);
+            Remove(ref recoil);
+            Remove(ref laser);
+            Remove(ref cues);
+            Remove(ref sky);
+            Remove(ref roll);
+            Remove(ref hands);
+            Restore("后坐选项", RecoilOption.Undo);
+            Restore("入口提示选项", SceneCuesOption.Undo);
+            Restore("天空选项", SkyOption.Undo);
+            Restore("转枪按键", Spin.Undo);
+            done = null;
+            next = 0;
+        }
 
         void Look()
         {
-            if (api == null) { next = Time.unscaledTime + 2; api = Find("FirstPersonCameraAPI"); if (api == null) return; if (api.GetMethod("GetCurrentWeaponProfile") == null) { off = true; return; /* 老的那个第一人称模组，没有按枪存的参数 */ } controller = Find("FirstPersonCameraController"); }
-            var main = CharacterMainControl.Main; var gun = main != null ? main.GetGun() : null; bool first = First(); if (push == null) { push = gameObject.AddComponent<Push>(); push.First = First; } if (!first) Clean.Undo(); if (gun == null || !first) { fix.Undo(); return; }
+            if (api == null) { next = Time.unscaledTime + 2; api = Find("FirstPersonCameraAPI"); if (api == null) return; if (api.GetMethod("GetCurrentWeaponProfile") == null) { off = true; return; /* 老的那个第一人称模组，没有按枪存的参数 */ } controller = Find("FirstPersonCameraController"); if (controller == null || api.GetMethod("IsFirstPersonMode") == null) { off = true; return; } if (controller.GetMethod("IsProceduralScopeDoubleRenderLensAttachmentType", Any) is MethodInfo lens && lens.IsStatic) Clean.Lens = (Func<int, bool>)Delegate.CreateDelegate(typeof(Func<int, bool>), lens); }
+            var main = CharacterMainControl.Main; var gun = main != null ? main.GetGun() : null; bool first = First(); if (push == null) { push = gameObject.AddComponent<Push>(); push.First = First; }
+            if (cues == null) { cues = gameObject.AddComponent<SceneCues>(); cues.First = First; }
+            if (sky == null) { sky = gameObject.AddComponent<Sky>(); sky.Controller = controller; sky.Me = () => Me; sky.First = First; }
+            DefaultView.TryInstall(); if (!first || main == null) Clean.Undo(); if (gun == null || !first) { fix.Undo(); return; }
             var p = api.GetMethod("GetCurrentWeaponProfile").Invoke(null, null); if (p == null) return;
             int id = gun.Item.TypeID; var type = p.GetType(); if ((int)type.GetField("gunTypeId").GetValue(p) != id) return; // 刚换枪，它还没换过来
-            var me = Me; Spin.Look(controller, me, Any); Clean.Look(controller, me, Any, main); if (hands == null) { hands = gameObject.AddComponent<Hands>(); hands.Controller = controller; hands.Me = () => Me; view = gameObject.AddComponent<View>(); view.Controller = controller; view.Me = () => Me; view.Hands = hands; hands.View = view; view.First = First; } if (!ReferenceEquals(p, done)) style.Undo(); if (!ReferenceEquals(p, done)) { fix.Undo(); done = p; Borrow(p, type, me, gun, id); }
+            var me = Me; if (!Clean.Alive(me)) { Clean.Undo(); return; } Spin.Look(controller, me, Any); Clean.Look(controller, me, Any, main); if (hands == null) { hands = gameObject.AddComponent<Hands>(); hands.Controller = controller; hands.Me = () => Me; view = gameObject.AddComponent<View>(); view.Controller = controller; view.Me = () => Me; view.Hands = hands; hands.View = view; roll = gameObject.AddComponent<Roll>(); roll.Controller = controller; roll.Me = () => Me; roll.First = First; roll.Hands = hands; view.First = First; recoil = gameObject.AddComponent<Recoil>(); recoil.Controller = controller; recoil.Me = () => Me; recoil.First = First; laser = gameObject.AddComponent<Laser>(); laser.Controller = controller; laser.Me = () => Me; laser.First = First; } if (!ReferenceEquals(p, done)) style.Undo(); if (!ReferenceEquals(p, done)) { fix.Undo(); done = p; Borrow(p, type, me, gun, id); }
             int source = lent.TryGetValue(id, out int b) ? b : id;
             fix.Look(p, gun, id, lentAim.Contains(id) ? source : null, (Vector3)controller.GetField("adsWeaponCamSpaceOffset", Any).GetValue(me));
-            style.Look(p, gun.Item.Tags.Select(t => t.name), Hands.Single(gun), source);
+            style.Look(p, gun.Item.Tags.Select(t => t.name), Hands.Single(gun), source, PistolHands.IsPistol(gun)); Recoil.Read(); style.Ring(Recoil.Radius(gun));
         }
         bool First() { isFirst ??= (Func<bool>)Delegate.CreateDelegate(typeof(Func<bool>), api.GetMethod("IsFirstPersonMode")); return isFirst(); }
         object Me => controller.GetProperty("Instance", Any)?.GetValue(null) ?? controller.GetField("Instance", Any)?.GetValue(null);

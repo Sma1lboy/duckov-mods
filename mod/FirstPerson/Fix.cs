@@ -29,17 +29,17 @@ namespace FirstPerson
                 if (!Preset.Get(p.GetType(), lentFrom ?? id, out var was)) return; Undo(); held = p; lent = lentFrom.HasValue; fs = Names.Select(n => p.GetType().GetField(n) ?? throw new MissingFieldException(n)).ToArray(); old = Now(p);
                 if (!lent && (was == null || !Names.Zip(old, (n, a) => (float?)was[n] is float x && Mathf.Abs(a - x) < 1e-4f).All(k => k))) { fs = null; Debug.Log($"[FirstPerson] {id} 的开镜姿势玩家调过，不动"); }
                 if (theirs.Contains(id)) fs = null;
-                // 工坊另转了一次镜片 UV。只撤掉跟原枪侧倾同角度的预设值，独立校准过的镜子不动。
+                // 工坊另转了一次镜片 UV。有的是配合侧着拿的枪，有的（MP5、Vector、野牛）枪没侧、画面却是歪的。装倍镜时枪都摆正了，画面也该是正的；玩家改过的不动。
                 const string key = "scopeImageRotation";
-                if (fs != null && Mathf.Abs(old[5]) > 5 && (float?)was?[key] is float preset && Mathf.Abs(preset - old[5]) < 1e-4f
+                if (fs != null && (float?)was?[key] is float preset && Mathf.Abs(preset) > 0.5f
                     && p.GetType().GetField(key) is FieldInfo f && f.GetValue(p) is float current && Mathf.Abs(current - preset) < 1e-4f)
                 { image = f; imageOld = current; }
             }
             if (fs == null) return;
             if (put != null && !Now(p).SequenceEqual(put)) { LevelImage(false); fs = null; ours = false; theirs.Add(id); return; } // 玩家正在用它的编辑器调，从此归玩家
             var fit = Guns.GunFit.Of(gun); var slot = gun.Item.Slots?["Scope"]; bool scoped = slot != null && slot.Content != null && !fit.BuiltIn.Contains("Scope"), written = fit.Aim.From == Guns.From.Written;
-            bool tilted = Mathf.Abs(old[5]) > 5, line = fit.Aim.Has && fit.Aim.Value.Kind != "无" && (written || !scoped && (lent || tilted)), upright = !line && scoped && tilted; // 装了瞄具它自己会把镜片对到正中，只要别侧着
-            LevelImage(scoped && !Clean.IsDot(slot.Content.TypeID) && (line || upright));
+            bool tilted = Mathf.Abs(old[5]) > 5, line = fit.Aim.Has && fit.Aim.Value.Kind != "无" && (written || !scoped && (lent || tilted)), upright = !line && scoped && (Mathf.Abs(old[3]) > 0.1f || Mathf.Abs(old[4]) > 0.1f || Mathf.Abs(old[5]) > 0.1f); // 装了瞄具它自己会把镜片对到正中，只要别侧着
+            LevelImage(scoped && !Clean.IsDot(slot.Content.TypeID));
             View.Tube = line && fit.Aim.Value.Kind == "镜"; // 做在枪身里的镜筒：眼睛凑到筒口，从筒里看出去
             View.Rail = line && written && fit.Aim.Value.Kind == "导轨"; // 没有机瞄，只能沿导轨看：枪再放低、推远，别拿枪身挡着前面
             if (!line && !upright) { if (ours) Set(p, old); ours = false; put = null; return; }

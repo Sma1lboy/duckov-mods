@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>FirstPerson</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>1.2.0</Version>
     <RootNamespace>FirstPerson</RootNamespace>
     <LangVersion>9.0</LangVersion>
     <DebugType>none</DebugType>
@@ -24,5 +24,6 @@
     <Reference Include="$(Managed)SodaLocalization.dll" Private="false" />
     <Reference Include="$(Managed)Sirenix*.dll" Private="false" />
     <Reference Include="$(Managed)LeTai.*.dll" Private="false" />
+    <Reference Include="$(HarmonyPath)" Private="false" />
   </ItemGroup>
 </Project>

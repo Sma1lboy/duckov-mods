@@ -3,5 +3,6 @@
        Built mods land in dist\<name>; copy that folder into the game's Mods folder. -->
   <Target Name="Dist" AfterTargets="Build" Condition="Exists('$(MSBuildProjectDirectory)\info.ini')">
     <Copy SourceFiles="$(TargetPath);$(MSBuildProjectDirectory)\info.ini" DestinationFolder="$(OutDist)$(AssemblyName)" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\LICENSE" DestinationFolder="$(OutDist)$(AssemblyName)" Condition="'$(AssemblyName)' == 'FirstPerson'" />
   </Target>
 </Project>

@@ -6,24 +6,38 @@ namespace FirstPerson
     internal class Hands : MonoBehaviour
     {
         internal Type Controller; internal Func<object> Me; const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-        class Arm { public GameObject Block; public Mesh Old; public MeshRenderer BlockR; public Transform Hand, Sleeve; public Renderer[] Rs; public Transform Gun; public Vector3 Hold, Mag; public bool Known, Fist; public Vector3 Fore; public Component Grip; public float Load, Phase, Away, Loaded; }
+        class Arm { public GameObject Block; public Mesh Old; public MeshRenderer BlockR; public Transform Hand, Sleeve; public bool Visible; public Mesh Mesh; public Transform Gun; public Vector3 Hold, Mag; public bool Known, Fist; public Vector3 Fore; public Component Grip; public float Load, Phase, Away, Loaded; }
         readonly Arm left = new Arm(), right = new Arm(); Material mat; Texture2D skin; static Mesh glove, sleeve, none; internal static Vector3 LeftShift = new Vector3(-0.022f, -0.035f, -0.13f), LeftTurn = new Vector3(0, 0, -60), LeftElbow = new Vector3(-0.17f, -0.60f, 0.28f), MagGuess = new Vector3(0, -0.02f, 0.17f), MagShift = new Vector3(-0.015f, -0.07f, 0.05f), GripMag = new Vector3(-0.02f, 0, -0.02f), MagTurn = Vector3.zero, ForeShift = new Vector3(-0.04f, -0.035f, -0.02f), MagPull = new Vector3(-0.05f, -0.34f, -0.05f), RightShift = new Vector3(0, -0.035f, -0.035f), RightTurn = new Vector3(75, 0, 0), RightElbow = new Vector3(0.30f, -0.60f, -0.30f); FieldInfo lf, rf, gf;
         internal static float Size = 1.25f; internal static Vector3 AimShift = new Vector3(-0.03f, 0.01f, 0), AimElbow = new Vector3(-0.34f, -0.50f, 0.15f);
         /// <summary>换弹时整把枪的小动作：抽弹匣往下一沉，插上往上一顶。只在画面里，见 View。</summary>
-        internal Matrix4x4 Kick = Matrix4x4.identity;
+        internal Matrix4x4 RollKick = Matrix4x4.identity;
+        Matrix4x4 reloadKick = Matrix4x4.identity;
+        internal Matrix4x4 Kick => RollKick * reloadKick;
+        static Mesh support, trigger;
+        ItemAgent_Gun current; bool pistol; PistolHands.GripFit fit;
         /// <summary>弹匣离开插口多远（0 是插着）、挪到哪，枪自己的坐标。跟着左手。</summary>
         internal Matrix4x4 MagMove = Matrix4x4.identity; internal float MagOut; internal View View;
 
         void LateUpdate()
         {
+            left.Visible = right.Visible = false;
             var me = Me?.Invoke(); if (me == null) return;
             if (lf == null) { lf = Controller.GetField("handBindingLeftBlock", Any); rf = Controller.GetField("handBindingRightBlock", Any); gf = Controller.GetField("handBindingBlockGunTransform", Any); if (lf == null || rf == null || gf == null) { enabled = false; Debug.LogWarning("[FirstPerson] 找不到它的手，手套不换"); return; } }
-            var gun = gf.GetValue(me) as Transform; Pose(left, lf.GetValue(me) as GameObject, gun, true); Pose(right, rf.GetValue(me) as GameObject, gun, false);
+            var gun = gf.GetValue(me) as Transform;
+            if (gun != (current != null ? current.transform : null))
+            {
+                current = gun != null ? gun.GetComponent<ItemAgent_Gun>() : null;
+                pistol = PistolHands.IsPistol(current);
+                if (pistol) fit = PistolHands.Measure(current);
+                reloadKick = MagMove = Matrix4x4.identity;
+                MagOut = raise = 0; fed = -9;
+            }
+            Pose(left, lf.GetValue(me) as GameObject, gun, true); Pose(right, rf.GetValue(me) as GameObject, gun, false);
         }
 
         void Pose(Arm a, GameObject block, Transform gun, bool isLeft)
         {
-            if (block == null || gun == null) { a.Gun = null; return; } if (a.Block != block || a.Hand == null || a.Sleeve == null) Dress(a, block); if (a.Hand.parent != gun) { a.Hand.SetParent(gun, false); a.Sleeve.SetParent(gun, false); } // 跑步时它把左手的方块挂到镜头上，跟着挂过去就画不出来了
+            if (block == null || gun == null) { a.Gun = null; return; } if (a.Block != block || a.Hand == null || a.Sleeve == null) Dress(a, block);
             var t = block.transform; var cam = Camera.main; if (cam == null) return; var eye = cam.transform; bool on = a.BlockR.enabled; Vector3 at, elbow; Quaternion face; // 都是枪自己的坐标
             if (isLeft)
             {
@@ -36,11 +50,30 @@ namespace FirstPerson
                 float dt = Time.deltaTime; a.Load = Mathf.MoveTowards(a.Load, loading ? 1 : 0, dt * 6); if (loading) a.Loaded = Time.time; /* 刚换完它的方块还在归位，不算松手 */ a.Away = Mathf.MoveTowards(a.Away, Time.time > a.Loaded + 0.6f && !t.IsChildOf(gun) ? 1 : 0, dt * 5);
                 var fist = Quaternion.LookRotation(Vector3.up, Vector3.right) * Quaternion.Euler(MagTurn); var hold = a.Fist ? a.Fore + ForeShift : a.Hold + LeftShift * Mathf.Clamp01((a.Hold.z - 0.12f) / 0.2f); /* 手枪两手握在一起，不往后挪 */ var grip = a.Fist ? fist : Quaternion.Euler(LeftTurn); var (mag, down, slap) = single ? Feed(a.Phase) : Path(a.Phase); var part = View != null ? View.Mag : null; var pull = Pull(down, part) * a.Load; var grab = part != null ? part.At + part.Down * 0.15f + GripMag : a.Mag + MagShift; float k = Mathf.SmoothStep(0, 1, a.Load) * mag, away = Mathf.SmoothStep(0, 1, a.Away);
                 at = Vector3.Lerp(hold, grab, k) + Vector3.up * -0.06f * Mathf.Sin(k * Mathf.PI) + pull - (part != null ? part.Down : Vector3.down) * (0.03f * slap * a.Load); MagOut = part != null ? down * a.Load : 0; MagMove = Matrix4x4.TRS(pull, Quaternion.identity, Vector3.one); face = Quaternion.Slerp(grip, fist, k);
-                at += gun.InverseTransformVector(eye.TransformVector(new Vector3(-0.22f, -0.40f, -0.05f))) * away; elbow = eye.TransformPoint(Vector3.Lerp(LeftElbow, AimElbow, View.Aim * (1 - k))); if (part != null && part.At.z < 0.05f) elbow = Vector3.Lerp(elbow, eye.TransformPoint(-0.28f, -1.0f, -0.25f), k); /* 弹匣在握把后面的枪，手往回收，胳膊肘要压在画面下面，不然袖子会翘进来 */ at += AimShift * (View.Aim * (1 - k)); Kick = single ? Raise(eye.InverseTransformPoint(gun.position), a.Phase) : Knock(a.Phase, a.Load);
+                at += gun.InverseTransformVector(eye.TransformVector(new Vector3(-0.22f, -0.40f, -0.05f))) * away; elbow = eye.TransformPoint(Vector3.Lerp(LeftElbow, AimElbow, View.Aim * (1 - k))); if (part != null && part.At.z < 0.05f) elbow = Vector3.Lerp(elbow, eye.TransformPoint(-0.28f, -1.0f, -0.25f), k); /* 弹匣在握把后面的枪，手往回收，胳膊肘要压在画面下面，不然袖子会翘进来 */ at += AimShift * (View.Aim * (1 - k)); reloadKick = single ? Raise(eye.InverseTransformPoint(gun.position), a.Phase) : Knock(a.Phase, a.Load);
             }
             else { at = RightShift; Near(ref at, Guns.GunFit.Of(gun.GetComponent<ItemAgent_Gun>()).Right, GripOff, 0.12f); face = Quaternion.Euler(RightTurn); elbow = eye.TransformPoint(RightElbow); }
-            foreach (var r in a.Rs) if (r.enabled != on) r.enabled = on; if (!on) return;
-            a.Hand.SetPositionAndRotation(gun.TransformPoint(at), gun.rotation * face); Unscale(a.Hand, Size); var wrist = a.Hand.TransformPoint(isLeft ? new Vector3(-0.030f, -0.045f, -0.025f) : new Vector3(0.010f, -0.050f, -0.020f));
+            a.Visible = on;
+            if (!on) return;
+            a.Mesh = glove;
+            float scale = Size;
+            Vector3 wristPoint = isLeft ? new Vector3(-0.030f, -0.045f, -0.025f) : new Vector3(0.010f, -0.050f, -0.020f);
+            if (pistol)
+            {
+                a.Mesh = isLeft ? support : trigger;
+                float change = isLeft ? Mathf.SmoothStep(0, 1, a.Load) * (Single(current) ? 1 : Path(a.Phase).mag) : 0;
+                scale = Mathf.Clamp(fit.HalfW / 0.028f, 0.90f, 1.15f);
+                Vector3 anchor = fit.Anchor + new Vector3(0, -0.008f, 0.016f);
+                // 支撑手先向左让出握把，接着沿弹匣轴线走，避免横穿握枪手。
+                at = Vector3.Lerp(anchor, at + new Vector3(0.040f, -0.003f, -0.018f), change);
+                at.x -= 0.054f * Mathf.Sin(change * Mathf.PI);
+                face = Quaternion.Slerp(Quaternion.Euler(fit.Rake, 0, 0), face, change);
+                wristPoint = isLeft ? new Vector3(-0.051f,-0.085f,-0.024f) : new Vector3(0.043f,-0.077f,-0.061f);
+                elbow = eye.TransformPoint(isLeft ? new Vector3(-0.39f,-0.59f,-0.10f) : new Vector3(0.36f,-0.59f,-0.17f));
+            }
+            a.Hand.SetPositionAndRotation(gun.TransformPoint(at), gun.rotation * face);
+            Unscale(a.Hand, scale);
+            var wrist = a.Hand.TransformPoint(wristPoint);
             a.Sleeve.SetPositionAndRotation(wrist, Quaternion.LookRotation((wrist - elbow).normalized, eye.up)); Unscale(a.Sleeve, 1.1f);
         }
         /// <summary>装了前握把，它把方块挂到握把下面，方块那一头伸出去老远，照着放手就掉到画面外了。改成量握把自己的模型：整只手握住最上面，虎口顶着护木；很扁的从底下托着。</summary>
@@ -86,12 +119,42 @@ namespace FirstPerson
         void Dress(Arm a, GameObject block)
         {
             Undress(a); a.Block = block; var f = block.GetComponent<MeshFilter>(); a.Old = f.sharedMesh; a.BlockR = block.GetComponent<MeshRenderer>();
-            if (glove == null) { glove = Shape.Glove(); sleeve = Shape.Sleeve(); none = new Mesh { name = "空" }; }
+            if (glove == null) { glove = Shape.Glove(); support = Shape.Pistol(true); trigger = Shape.Pistol(false); sleeve = Shape.Sleeve(); none = new Mesh { name = "空" }; }
             if (mat == null) { skin = Shape.Skin(); mat = new Material(a.BlockR.sharedMaterial) { name = "FirstPerson_Glove" }; mat.SetTexture("_MainTex", skin); foreach (var (n, v) in new[] { ("_Metallic", 0f), ("_Smoothness", 0.25f) }) if (mat.HasProperty(n)) mat.SetFloat(n, v); if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", Color.black); mat.DisableKeyword("_EMISSION"); }
-            f.sharedMesh = none; a.Hand = Part("Glove", glove, block); a.Sleeve = Part("Sleeve", sleeve, block); a.Rs = new[] { a.Hand.GetComponent<Renderer>(), a.Sleeve.GetComponent<Renderer>() };
+            f.sharedMesh = none;
+            a.Hand = Part("Glove"); a.Sleeve = Part("Sleeve");
         }
-        // 挂在一个不带缩放的中间节点上：方块的长宽高比例不一样，直接挂会被压扁
-        Transform Part(string n, Mesh m, GameObject block) { var g = new GameObject("FirstPerson_" + n) { layer = block.layer }; g.transform.SetParent(block.transform.parent, false); g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterial = mat; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.enabled = false; return g.transform; }
+
+        // 仅保存变换，不给枪或角色挂渲染器，背包预览也不会复制袖子。
+        Transform Part(string n)
+        {
+            var t = new GameObject("FirstPerson_" + n).transform;
+            t.SetParent(transform, false);
+            return t;
+        }
+
+        MaterialPropertyBlock props;
+        internal void Draw(Camera cam, Transform weapon)
+        {
+            if (mat == null) return;
+            props ??= new MaterialPropertyBlock();
+            props.Clear();
+            if (Glow.On >= 0) Glow.Put(props, mat);
+            DrawArm(left, cam, weapon);
+            DrawArm(right, cam, weapon);
+        }
+
+        void DrawArm(Arm a, Camera cam, Transform weapon)
+        {
+            if (!a.Visible || a.BlockR == null || !a.BlockR.enabled || !a.Block.activeInHierarchy ||
+                current == null || current.transform != weapon) return;
+            var rp = new RenderParams(mat) { camera = cam, layer = a.Block.layer,
+                renderingLayerMask = a.BlockR.renderingLayerMask, matProps = props,
+                receiveShadows = true, shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+                lightProbeUsage = Glow.On >= 0 ? UnityEngine.Rendering.LightProbeUsage.CustomProvided : UnityEngine.Rendering.LightProbeUsage.BlendProbes };
+            Graphics.RenderMesh(rp, a.Mesh, 0, View.Warp * a.Hand.localToWorldMatrix);
+            Graphics.RenderMesh(rp, sleeve, 0, View.Warp * a.Sleeve.localToWorldMatrix);
+        }
         void Undress(Arm a) { if (a.Hand != null) Destroy(a.Hand.gameObject); if (a.Sleeve != null) Destroy(a.Sleeve.gameObject); if (a.Block != null && a.Old != null) a.Block.GetComponent<MeshFilter>().sharedMesh = a.Old; a.Block = null; a.Old = null; }
         void OnDisable() { Undress(left); Undress(right); if (mat != null) Destroy(mat); if (skin != null) Destroy(skin); mat = null; }
     }
@@ -152,6 +215,51 @@ namespace FirstPerson
             Tube(m, C.Glove, V(1, 0, 0), 2.4f, (V(-0.008f, -0.030f, -0.020f), 0.030f, 0.018f), (V(-0.030f, -0.045f, -0.025f), 0.031f, 0.026f)); // 腕
             return m.Mesh("手套");
         }
+        // 枪柄后上缘为虎口。两手的指节错开，左手托在右手下方，食指伸到护圈旁。
+        internal static Mesh Pistol(bool left)
+        {
+            var m = new Made();
+            float s = left ? -1 : 1;
+            float dy = left ? -0.019f : 0;
+            float dz = left ? 0.030f : 0;
+            Vector3 At(float x, float y, float z) => V(s*x, y+dy, z+dz);
+            Tube(m, C.Glove, Vector3.right, 2.8f,
+                (At(0.043f,-0.076f,-0.060f),0.031f,0.028f),
+                (At(0.033f,-0.042f,-0.039f),0.028f,0.034f),
+                (At(0.037f,-0.035f,0.009f),0.019f,0.037f));
+            Tube(m, C.Pad, Vector3.up, 2.6f,
+                (At(0.061f,-0.056f,-0.044f),0.020f,0.005f),
+                (At(0.055f,-0.038f,0.004f),0.025f,0.006f));
+            for(int i=0; i<4; i++)
+            {
+                float y = -0.007f - 0.023f*i;
+                float edge = i==3 ? 0.040f : 0.053f;
+                if (!left && i==0)
+                    Tube(m,C.Glove,Vector3.up,2.4f,
+                        (At(0.037f,y,0.004f),0.012f,0.012f),
+                        (At(0.039f,y,0.058f),0.012f,0.012f),
+                        (At(0.031f,y-0.005f,0.096f),0.010f,0.010f));
+                else
+                    Tube(m,C.Glove,Vector3.up,2.4f,
+                        (At(0.037f,y,0.002f),0.012f,0.013f),
+                        (At(0.036f,y,edge-0.015f),0.012f,0.012f),
+                        (At(0.016f,y,edge),0.012f,0.012f),
+                        (At(-0.019f,y,edge-0.001f),0.011f,0.011f));
+            }
+            if (left)
+                Tube(m,C.Glove,Vector3.up,2.4f,
+                    (At(0.051f,-0.044f,-0.044f),0.019f,0.018f),
+                    (At(0.048f,0.010f,0.005f),0.016f,0.015f),
+                    (At(0.037f,0.019f,0.064f),0.012f,0.013f));
+            else
+                Tube(m,C.Glove,Vector3.up,2.4f,
+                    (At(0.035f,-0.040f,-0.053f),0.026f,0.020f),
+                    (At(0,-0.012f,-0.050f),0.018f,0.015f),
+                    (At(-0.036f,-0.003f,-0.034f),0.015f,0.015f),
+                    (At(-0.040f,0.007f,0.015f),0.013f,0.014f));
+            return m.Mesh(left ? "托枪手" : "握枪手");
+        }
+
         /// <summary>袖子：原点在手腕，往 -z 长到胳膊肘。</summary>
         internal static Mesh Sleeve()
         {
