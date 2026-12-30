@@ -52,9 +52,101 @@ namespace FirstPerson
             RenderPipelineManager.endCameraRendering += AfterDraw;
         }
 
+        // 前置模组 FirstPersonCamera 的 HideCustomFaceParts 对 CustomFaceInstance 的多个公开字段
+        // （eyePart/eyebrowPart/hairSocket/tailPart/mainRenderers 等）误用了 GetProperty，反射返回 null；
+        // 第一人称下触发换脸或重建面部部件后，新生成的眼球等网格仍保持开启，直接浮在镜头前。
+        // 仅在第一人称主相机与倍镜相机裁剪前临时 forceRenderingOff，绘制结束即还原，
+        // 不改动 enabled、不干扰立绘/俯视/其他相机，停用本模组后零残留。
+        readonly List<Renderer> faceHidden = new List<Renderer>();
+        readonly List<Renderer> faceScratch = new List<Renderer>();
+        Camera faceCamera;
+        Func<string, int, int> loadInt;
+        bool loadIntLooked;
+        float nextHideRead;
+        bool hideFace = true, hideHair = true, hideEyes = true, hideEyebrows = true, hideMouth = true, hideTail = true;
+
         void AfterDraw(ScriptableRenderContext _, Camera camera)
         {
             if (camera == borrowedCamera) RestoreLayers();
+            if (camera == faceCamera) RestoreFace();
+        }
+
+        void RestoreFace()
+        {
+            faceCamera = null;
+            foreach (var r in faceHidden)
+                if (r != null) r.forceRenderingOff = false;
+            faceHidden.Clear();
+        }
+
+        void ReadHideOptions()
+        {
+            if (Time.unscaledTime < nextHideRead) return;
+            nextHideRead = Time.unscaledTime + 0.5f;
+            if (!loadIntLooked && Controller != null)
+            {
+                loadIntLooked = true;
+                try
+                {
+                    var asm = Controller.Assembly;
+                    var helper = asm.GetType("FirstPersonCamera.Utilities.OptionsHelper") ?? asm.GetTypes().FirstOrDefault(t => t.Name == "OptionsHelper");
+                    var m = helper?.GetMethod("LoadInt", Any, null, new[] { typeof(string), typeof(int) }, null);
+                    if (m != null && m.IsStatic)
+                        loadInt = Delegate.CreateDelegate(typeof(Func<string, int, int>), m, false) as Func<string, int, int>;
+                }
+                catch { loadInt = null; }
+            }
+            if (loadInt == null) return;
+            try
+            {
+                hideFace = loadInt("FirstPersonCamera_HideFace", 1) == 1;
+                hideHair = loadInt("FirstPersonCamera_HideHair", 1) == 1;
+                hideEyes = loadInt("FirstPersonCamera_HideFaceEyes", 1) == 1;
+                hideEyebrows = loadInt("FirstPersonCamera_HideFaceEyebrows", 1) == 1;
+                hideMouth = loadInt("FirstPersonCamera_HideFaceMouth", 1) == 1;
+                hideTail = loadInt("FirstPersonCamera_HideFaceTail", 1) == 1;
+            }
+            catch { }
+        }
+
+        void HideFaceRenderer(Renderer r, Camera camera)
+        {
+            if (r == null || !r.enabled || r.forceRenderingOff || !r.gameObject.activeInHierarchy || r is LineRenderer) return;
+            faceCamera = camera;
+            r.forceRenderingOff = true;
+            faceHidden.Add(r);
+        }
+
+        void HideFaceTransform(Transform root, Camera camera)
+        {
+            if (root == null) return;
+            faceScratch.Clear();
+            root.GetComponentsInChildren(false, faceScratch);
+            for (int i = 0; i < faceScratch.Count; i++) HideFaceRenderer(faceScratch[i], camera);
+        }
+
+        void HideFacePart(CustomFacePartUtility part, Camera camera)
+        {
+            var inst = part != null ? part.PartInstance : null;
+            if (inst == null) return;
+            if (inst.renderers != null)
+                for (int i = 0; i < inst.renderers.Count; i++) HideFaceRenderer(inst.renderers[i], camera);
+            HideFaceTransform(inst.transform, camera);
+        }
+
+        void HideFaceForCamera(CharacterMainControl main, Camera camera)
+        {
+            var model = main.characterModel;
+            var face = model != null ? model.CustomFace : null;
+            if (face == null) return;
+            ReadHideOptions();
+            if (hideEyes) HideFacePart(face.eyePart, camera);
+            if (hideEyebrows) HideFacePart(face.eyebrowPart, camera);
+            if (hideHair) { HideFacePart(face.hairPart, camera); HideFaceTransform(face.hairSocket, camera); }
+            if (hideMouth) HideFacePart(face.mouthPart, camera);
+            if (hideTail) HideFacePart(face.tailPart, camera);
+            if (hideFace && face.mainRenderers != null)
+                for (int i = 0; i < face.mainRenderers.Length; i++) HideFaceRenderer(face.mainRenderers[i], camera);
         }
 
         void RestoreLayers()
@@ -89,15 +181,19 @@ namespace FirstPerson
         void BeforeCull(ScriptableRenderContext context, Camera camera)
         {
             if (borrowed.Count != 0) RestoreLayers();
-            if (hiddenLayer < 0 || normalLayer < 0 || !camera ||
-                First == null || !First() || Push.Busy || !LevelManager.Instance || !LevelManager.Instance.IsRaidMap) return;
+            if (faceHidden.Count != 0) RestoreFace();
+            if (!camera || First == null || !First()) return;
             var main = CharacterMainControl.Main;
             var mainCamera = Camera.main;
             if (mainCamera == null || main == null) return;
-            var controlled = LevelManager.Instance.ControllingCharacter;
+            var controlled = LevelManager.Instance != null ? LevelManager.Instance.ControllingCharacter : null;
             if (controlled != null && controlled != main) return;
-            if (!main.Health || main.Health.IsDead ||
-                (camera != mainCamera && (pip == null || Me == null || !(Me() is object cameraOwner) || pip.GetValue(cameraOwner) as Camera != camera))) return;
+            if (pip == null && Controller != null) pip = Controller.GetField("proceduralScopeCamera", Any);
+            bool isFirstCamera = camera == mainCamera || (pip != null && Me != null && Me() is object cameraOwner && pip.GetValue(cameraOwner) as Camera == camera);
+            if (!isFirstCamera) return;
+            if (!main.Health || !main.Health.IsDead) HideFaceForCamera(main, camera);
+            if (hiddenLayer < 0 || normalLayer < 0 || Push.Busy || !LevelManager.Instance || !LevelManager.Instance.IsRaidMap) return;
+            if (!main.Health || main.Health.IsDead) return;
             if ((camera.cullingMask & (1 << normalLayer)) == 0 || (camera.cullingMask & (1 << hiddenLayer)) != 0) return;
             var eye = mainCamera.transform.position;
             var fow = fogManager;
@@ -258,6 +354,6 @@ namespace FirstPerson
         readonly List<MeshRenderer> any = new List<MeshRenderer>(), off = new List<MeshRenderer>(); float noted; int again; bool was; ItemAgent_Gun kept;
 
         void Undo() { if (mine.Count == 0) { held = null; return; } foreach (var kv in mine) if (kv.Key != null) kv.Key.shadowCastingMode = kv.Value; mine.Clear(); held = null; Warp = Matrix4x4.identity; }
-        void OnDisable() { RenderPipelineManager.beginCameraRendering -= BeforeCull; RenderPipelineManager.endCameraRendering -= AfterDraw; RestoreLayers(); candidates.Clear(); body.Clear(); Undo(); if (dark != null) Destroy(dark); }
+        void OnDisable() { RenderPipelineManager.beginCameraRendering -= BeforeCull; RenderPipelineManager.endCameraRendering -= AfterDraw; RestoreLayers(); RestoreFace(); candidates.Clear(); body.Clear(); faceScratch.Clear(); Undo(); if (dark != null) Destroy(dark); }
     }
 }
